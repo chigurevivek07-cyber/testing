@@ -13,6 +13,22 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:text="Allowed sender"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/editAllowedSender"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Phone number (empty = anyone)"
+            android:inputType="phone" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
             android:text="SMS Torch Profile"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -63,12 +79,49 @@
             android:layout_marginTop="8dp"
             android:text="Choose ringtone" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Reply SMS (empty = send nothing)"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/editReplyAccept"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="When you tap Accept"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/editReplyDecline"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="When you tap Decline"
+            android:inputType="text" />
+
+        <EditText
+            android:id="@+id/editReplyNoAnswer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="When nobody answers (1 minute)"
+            android:inputType="text" />
+
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/switchRingProfile"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="Enable SMS Ring Trigger" />
+
+        <Button
+            android:id="@+id/buttonAllowFullScreen"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Allow lock-screen call screen"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/buttonStopRing"

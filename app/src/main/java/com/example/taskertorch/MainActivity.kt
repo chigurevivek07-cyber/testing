@@ -1,12 +1,15 @@
 package com.example.taskertorch
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -20,6 +23,7 @@ class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE) }
     private lateinit var ringtoneName: TextView
+    private lateinit var allowFullScreenButton: Button
 
     private val requestPermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -43,11 +47,22 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        val permissions = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.CAMERA)
+        val permissions = mutableListOf(
+            Manifest.permission.RECEIVE_SMS,
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.CAMERA
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissions.add(Manifest.permission.POST_NOTIFICATIONS)
         }
         requestPermissions.launch(permissions.toTypedArray())
+
+        // ---- Allowed sender (applies to torch and ring) ----
+        val allowedSenderInput = findViewById<EditText>(R.id.editAllowedSender)
+        allowedSenderInput.setText(prefs.getString(Prefs.ALLOWED_SENDER, ""))
+        allowedSenderInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.ALLOWED_SENDER, it.toString().trim()).apply()
+        }
 
         // ---- Torch (unchanged) ----
         val keywordInput = findViewById<EditText>(R.id.editKeyword)
@@ -63,7 +78,7 @@ class MainActivity : AppCompatActivity() {
                 .apply()
         }
 
-        // ---- Ring (new) ----
+        // ---- Ring ----
         val ringKeywordInput = findViewById<EditText>(R.id.editRingKeyword)
         val ringSwitch = findViewById<MaterialSwitch>(R.id.switchRingProfile)
         ringtoneName = findViewById(R.id.textRingtoneName)
@@ -79,10 +94,44 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean(Prefs.RING_ENABLED, isChecked).apply()
         }
 
+        // Texts sent back to the person who rang. Empty = send nothing.
+        bindReplyField(R.id.editReplyAccept, Prefs.REPLY_ACCEPT, Prefs.DEFAULT_REPLY_ACCEPT)
+        bindReplyField(R.id.editReplyDecline, Prefs.REPLY_DECLINE, Prefs.DEFAULT_REPLY_DECLINE)
+        bindReplyField(R.id.editReplyNoAnswer, Prefs.REPLY_NO_ANSWER, Prefs.DEFAULT_REPLY_NO_ANSWER)
+
         findViewById<Button>(R.id.buttonPickRingtone).setOnClickListener { openRingtonePicker() }
         findViewById<Button>(R.id.buttonStopRing).setOnClickListener { RingAction.stop(this) }
 
+        allowFullScreenButton = findViewById(R.id.buttonAllowFullScreen)
+        allowFullScreenButton.setOnClickListener {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
+
         showRingtoneName()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Android 14+ may block the lock-screen call screen until the user allows it.
+        val blocked = Build.VERSION.SDK_INT >= 34 &&
+            !(getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .canUseFullScreenIntent()
+        allowFullScreenButton.visibility = if (blocked) View.VISIBLE else View.GONE
+    }
+
+    private fun bindReplyField(viewId: Int, key: String, defaultText: String) {
+        val field = findViewById<EditText>(viewId)
+        field.setText(prefs.getString(key, defaultText))
+        field.doAfterTextChanged {
+            prefs.edit().putString(key, it.toString().trim()).apply()
+        }
     }
 
     private fun savedRingtoneUri(): Uri {
