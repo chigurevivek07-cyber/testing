@@ -250,7 +250,7 @@ class MainActivity : AppCompatActivity() {
             putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select ringtone")
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, RingtonePlayer.savedUri(this))
+            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, RingtonePlayer.savedUri(this@MainActivity))
         }
         pickRingtone.launch(intent)
     }
