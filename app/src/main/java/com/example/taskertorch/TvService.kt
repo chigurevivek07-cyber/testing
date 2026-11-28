@@ -75,25 +75,42 @@ class TvService : Service() {
         return if (name != null) "$name connected successfully." else "Wi-Fi connected successfully."
     }
 
-    /** The "tv <link>" command. Returns the text to send back. */
+    /**
+     * A channel name or "tv <link>" command. Returns the text to send back.
+     *
+     *  1. Look up the live video link using MOBILE INTERNET (nothing is bound to Wi-Fi yet).
+     *  2. Make sure the phone is on Wi-Fi, then play the link on the TV over Wi-Fi.
+     *  3. Reply. The reply always carries the live link, even if the TV step failed.
+     */
     private fun playOnTv(url: String, label: String): String {
         val prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         val host = (prefs.getString(Prefs.TV_HOST, Prefs.DEFAULT_TV_HOST) ?: "")
             .ifBlank { Prefs.DEFAULT_TV_HOST }
 
+        val live = LiveLinkResolver.resolve(this, url)
+        val linkNote = when (live.kind) {
+            LiveLinkResolver.Kind.FOUND -> " Live link: ${live.link}"
+            LiveLinkResolver.Kind.FAILED -> " Live link not found (is it live now?). Saved link: ${live.link}"
+            LiveLinkResolver.Kind.DIRECT -> if (label.isNotBlank()) " Link: ${live.link}" else ""
+        }
+
         if (prefs.getString(Prefs.TV_PAIRED_HOST, "") != host) {
-            return "TV is not paired. Open Aquire, go to the TV card and pair once."
+            return "TV is not paired. Open Aquire, go to the TV card and pair once.$linkNote"
         }
 
-        // First get the phone onto Wi-Fi, then talk to the TV.
+        // Get the phone onto Wi-Fi, then talk to the TV.
         val wifi = TvWifi.waitForWifi(this, WIFI_WAIT_MS)
-        val network = wifi.network ?: return wifi.problem ?: "Phone is not on Wi-Fi."
+        val network = wifi.network
+            ?: return (wifi.problem ?: "Phone is not on Wi-Fi.") + linkNote
 
-        TvWifi.usingNetwork(this, network) {
-            // A ".../live" channel link is turned into the link of the stream that is live now.
-            TvRemote.launchLink(this, host, LiveLinkResolver.resolve(url))
+        return try {
+            TvWifi.usingNetwork(this, network) { TvRemote.launchLink(this, host, live.link) }
+            val what = if (label.isNotBlank()) "$label is playing" else "News is playing"
+            "$what on the TV.$linkNote"
+        } catch (e: Exception) {
+            e.printStackTrace()
+            "Could not play on the TV: ${TvErrors.friendly(e)}$linkNote"
         }
-        return if (label.isNotBlank()) "$label is playing on the TV." else "News is playing on the TV."
     }
 
     private fun buildNotification(wifiOnly: Boolean): Notification {
