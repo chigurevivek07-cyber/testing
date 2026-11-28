@@ -31,6 +31,10 @@ object Prefs {
     const val LOCATION_ENABLED = "profile_location_enabled"
     const val LOCATION_KEYWORD = "location_keyword"
 
+    // TV control
+    const val TV_HOST = "tv_host"                  // the address typed or found (for example 192.168.1.20)
+    const val TV_PAIRED_HOST = "tv_paired_host"    // the address we finished pairing with
+
     // Look of the app: "system", "light" or "dark"
     const val THEME_MODE = "theme_mode"
 }

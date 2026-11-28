@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var allowFullScreenButton: Button
     private lateinit var allowOverlayButton: Button
     private lateinit var allowBackgroundLocationButton: Button
+    private lateinit var tvCard: TvCard
 
     // "Test sound" plays the chosen ringtone for 3 seconds.
     private var testPlayer: MediaPlayer? = null
@@ -77,6 +78,8 @@ class MainActivity : AppCompatActivity() {
         bindTorch()
         bindRing()
         bindLocation()
+        tvCard = TvCard(this, prefs)
+        tvCard.bind()
         bindTheme()
 
         showRingtoneName()
@@ -92,6 +95,11 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         stopTest()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        tvCard.destroy()
+        super.onDestroy()
     }
 
     // ---------------------------------------------------------------- Setup status
