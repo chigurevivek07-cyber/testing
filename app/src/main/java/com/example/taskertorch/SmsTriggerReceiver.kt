@@ -7,9 +7,9 @@ import android.provider.Telephony
 
 class SmsTriggerReceiver : BroadcastReceiver() {
 
-    /** For calls the sender must match Allowed sender, and Allowed sender must not be empty. */
-    private fun isAllowedForCall(allowedSender: String, sender: String): Boolean =
-        allowedSender.isNotBlank() && sender.contains(allowedSender.trim())
+    /** For calls the sender must match Allowed caller, and Allowed caller must not be empty. */
+    private fun isAllowedForCall(allowedCaller: String, sender: String): Boolean =
+        allowedCaller.isNotBlank() && sender.contains(allowedCaller.trim())
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
@@ -18,6 +18,7 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         val isProfileEnabled = prefs.getBoolean("profile_torch_enabled", false)
         val keyword = prefs.getString("trigger_keyword", "torch") ?: "torch"
         val allowedSender = prefs.getString(Prefs.ALLOWED_SENDER, "") ?: ""
+        val allowedCaller = prefs.getString(Prefs.ALLOWED_CALLER, "") ?: ""
 
         val isRingEnabled = prefs.getBoolean(Prefs.RING_ENABLED, false)
         val ringKeyword = prefs.getString(Prefs.RING_KEYWORD, "ring") ?: "ring"
@@ -43,7 +44,8 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         if (messages.isEmpty()) return
 
         // ---- Call:  "call 9876543210"  or just the number ----
-        // Safety: this works ONLY when Allowed sender is filled in and the SMS comes from it.
+        // Safety: this works ONLY when Allowed caller is filled in and the SMS comes from it.
+        // (The optional Allowed sender is not used here.)
         // Anyone else is ignored silently (no reply), so strangers cannot make the phone call or text.
         if (callActive) {
             val callSender = messages[0].originatingAddress ?: ""
@@ -52,13 +54,13 @@ class SmsTriggerReceiver : BroadcastReceiver() {
 
             when (val request = CallCommand.parse(callBody, allowInternational)) {
                 is CallCommand.Parsed.Dial -> {
-                    if (isAllowedForCall(allowedSender, callSender)) {
+                    if (isAllowedForCall(allowedCaller, callSender)) {
                         CallAction.dial(context, callSender, subscriptionId, request.number)
                     }
                     return // a call request never triggers anything else
                 }
                 CallCommand.Parsed.BadNumber -> {
-                    if (isAllowedForCall(allowedSender, callSender)) {
+                    if (isAllowedForCall(allowedCaller, callSender)) {
                         SmsReply.send(
                             context, callSender,
                             "Call: send   call 9876543210   (an Indian mobile number).",

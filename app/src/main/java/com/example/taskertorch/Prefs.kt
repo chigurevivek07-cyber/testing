@@ -7,8 +7,11 @@ object Prefs {
     const val RING_KEYWORD = "ring_keyword"
     const val RINGTONE_URI = "ringtone_uri"
 
-    // Allowed sender (applies to torch and ring)
+    // Allowed sender (optional; applies to torch, ring, location and TV)
     const val ALLOWED_SENDER = "allowed_sender"
+
+    // Allowed caller (REQUIRED for "call a number"; separate from ALLOWED_SENDER)
+    const val ALLOWED_CALLER = "allowed_caller"
 
     // Text messages sent back to the person who texted "ring"
     const val REPLY_ACCEPT = "reply_accept"

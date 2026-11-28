@@ -26,6 +26,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.textfield.TextInputLayout
 
 class MainActivity : AppCompatActivity() {
 
@@ -230,9 +231,24 @@ class MainActivity : AppCompatActivity() {
     private fun bindCalls() {
         val callSwitch = findViewById<MaterialSwitch>(R.id.switchCallSms)
         callSwitch.isChecked = prefs.getBoolean(Prefs.CALL_SMS_ENABLED, false)
+
+        // Allowed caller: required for calling. Shows an error while it is empty and calling is on.
+        val callerLayout = findViewById<TextInputLayout>(R.id.inputAllowedCaller)
+        val callerInput = findViewById<EditText>(R.id.editAllowedCaller)
+        fun showCallerError() {
+            val missing = callSwitch.isChecked && callerInput.text.isNullOrBlank()
+            callerLayout.error = if (missing) "Required: calls are ignored until you enter a number" else null
+        }
+        callerInput.setText(prefs.getString(Prefs.ALLOWED_CALLER, ""))
+        callerInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.ALLOWED_CALLER, it.toString().trim()).apply()
+            showCallerError()
+        }
         callSwitch.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(Prefs.CALL_SMS_ENABLED, isChecked).apply()
+            showCallerError()
         }
+        showCallerError()
 
         val internationalSwitch = findViewById<MaterialSwitch>(R.id.switchCallInternational)
         internationalSwitch.isChecked = prefs.getBoolean(Prefs.CALL_ALLOW_INTERNATIONAL, false)

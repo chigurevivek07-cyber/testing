@@ -515,11 +515,26 @@
                     android:layout_marginTop="12dp"
                     android:text="Also allow international numbers (must start with +)" />
 
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/inputAllowedCaller"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="Allowed caller number (required)">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/editAllowedCaller"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="phone" />
+                </com.google.android.material.textfield.TextInputLayout>
+
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Safety: this works only when Allowed sender (below) is filled in, and only for SMS from that number. By default only Indian mobile numbers are dialled. The call uses the speaker or earpiece as normal; Aquire does not switch the speaker on."
+                    android:text="Safety: this works only when Allowed caller (above) is filled in, and only for SMS from that number. By default only Indian mobile numbers are dialled. The call uses the speaker or earpiece as normal; Aquire does not switch the speaker on."
                     android:textColor="?attr/colorPrimary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -770,7 +785,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Only this number can trigger Torch and Ring. Empty = anyone."
+                    android:text="Optional. Only this number can trigger Torch, Ring, Location and TV. Empty = anyone. Calling has its own required field in the Call a number card."
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <com.google.android.material.textfield.TextInputLayout
