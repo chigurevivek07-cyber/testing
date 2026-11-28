@@ -17,9 +17,13 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         val isRingEnabled = prefs.getBoolean(Prefs.RING_ENABLED, false)
         val ringKeyword = prefs.getString(Prefs.RING_KEYWORD, "ring") ?: "ring"
 
+        val isLocationEnabled = prefs.getBoolean(Prefs.LOCATION_ENABLED, false)
+        val locationKeyword = prefs.getString(Prefs.LOCATION_KEYWORD, "location") ?: "location"
+
         val torchActive = isProfileEnabled && keyword.isNotBlank()
         val ringActive = isRingEnabled && ringKeyword.isNotBlank()
-        if (!torchActive && !ringActive) return
+        val locationActive = isLocationEnabled && locationKeyword.isNotBlank()
+        if (!torchActive && !ringActive && !locationActive) return
 
         // Which SIM received the SMS (dual-SIM phones). -1 means unknown.
         val subscriptionId = intent.getIntExtra(
@@ -29,6 +33,7 @@ class SmsTriggerReceiver : BroadcastReceiver() {
 
         var torchDone = false
         var ringDone = false
+        var locationDone = false
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         for (sms in messages) {
@@ -45,6 +50,10 @@ class SmsTriggerReceiver : BroadcastReceiver() {
             if (ringActive && !ringDone && body.contains(ringKeyword, ignoreCase = true)) {
                 RingAction.start(context, sender, subscriptionId)
                 ringDone = true
+            }
+            if (locationActive && !locationDone && body.contains(locationKeyword, ignoreCase = true)) {
+                LocationAction.start(context, sender, subscriptionId)
+                locationDone = true
             }
         }
     }

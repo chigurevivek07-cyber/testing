@@ -17,6 +17,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -35,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fixPermissionsButton: Button
     private lateinit var allowFullScreenButton: Button
     private lateinit var allowOverlayButton: Button
+    private lateinit var allowBackgroundLocationButton: Button
 
     // "Test sound" plays the chosen ringtone for 3 seconds.
     private var testPlayer: MediaPlayer? = null
@@ -67,18 +69,19 @@ class MainActivity : AppCompatActivity() {
         fixPermissionsButton = findViewById(R.id.buttonFixPermissions)
         allowFullScreenButton = findViewById(R.id.buttonAllowFullScreen)
         allowOverlayButton = findViewById(R.id.buttonAllowOverlay)
+        allowBackgroundLocationButton = findViewById(R.id.buttonAllowBackgroundLocation)
         ringtoneName = findViewById(R.id.textRingtoneName)
 
         bindSetupStatus()
         bindAllowedSender()
         bindTorch()
         bindRing()
+        bindLocation()
         bindTheme()
 
         showRingtoneName()
 
-        val missing = missingPermissions()
-        if (missing.isNotEmpty()) requestPermissions.launch(missing.toTypedArray())
+        requestMissing()
     }
 
     override fun onResume() {
@@ -94,9 +97,25 @@ class MainActivity : AppCompatActivity() {
     // ---------------------------------------------------------------- Setup status
 
     private fun bindSetupStatus() {
-        fixPermissionsButton.setOnClickListener {
-            val missing = missingPermissions()
-            if (missing.isNotEmpty()) requestPermissions.launch(missing.toTypedArray())
+        fixPermissionsButton.setOnClickListener { requestMissing() }
+        allowBackgroundLocationButton.setOnClickListener {
+            when {
+                // Step 1: normal "precise location" permission.
+                !isGranted(Manifest.permission.ACCESS_FINE_LOCATION) -> requestMissing()
+                // Step 2 on Android 11+: only the app's settings page can grant "all the time".
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    Toast.makeText(
+                        this,
+                        "Open Permissions > Location > Allow all the time",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                    )
+                }
+                // Android 10 shows a normal pop-up.
+                else -> requestPermissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+            }
         }
         allowFullScreenButton.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -128,7 +147,8 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.RECEIVE_SMS to "Receive SMS",
             Manifest.permission.SEND_SMS to "Send reply SMS",
             Manifest.permission.CAMERA to "Camera (flashlight)",
-            Manifest.permission.READ_CONTACTS to "Contacts (show caller name)"
+            Manifest.permission.READ_CONTACTS to "Contacts (show caller name)",
+            Manifest.permission.ACCESS_FINE_LOCATION to "Location (precise)"
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             list.add(Manifest.permission.POST_NOTIFICATIONS to "Notifications")
@@ -138,6 +158,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun missingPermissions(): List<String> =
         neededPermissions().map { it.first }.filter { !isGranted(it) }
+
+    /** Asks for every missing permission. Coarse location must be asked together with precise. */
+    private fun requestMissing() {
+        val missing = missingPermissions().toMutableList()
+        if (Manifest.permission.ACCESS_FINE_LOCATION in missing) {
+            missing.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (missing.isNotEmpty()) requestPermissions.launch(missing.toTypedArray())
+    }
 
     private fun fullScreenAllowed(): Boolean =
         Build.VERSION.SDK_INT < 34 ||
@@ -154,12 +183,35 @@ class MainActivity : AppCompatActivity() {
         }
         val overlayOk = Settings.canDrawOverlays(this)
         lines.add((if (overlayOk) "✔  " else "✘  ") + "Show over other apps (call screen)")
+        val backgroundLocationOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            isGranted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        lines.add((if (backgroundLocationOk) "✔  " else "✘  ") + "Location all the time (for location reply)")
         statusText.text = lines.joinToString("\n")
 
         fixPermissionsButton.visibility =
             if (missingPermissions().isNotEmpty()) View.VISIBLE else View.GONE
         allowFullScreenButton.visibility = if (fullScreenOk) View.GONE else View.VISIBLE
         allowOverlayButton.visibility = if (overlayOk) View.GONE else View.VISIBLE
+        allowBackgroundLocationButton.visibility =
+            if (backgroundLocationOk) View.GONE else View.VISIBLE
+    }
+
+    // ---------------------------------------------------------------- Location
+
+    private fun bindLocation() {
+        val keywordInput = findViewById<EditText>(R.id.editLocationKeyword)
+        val locationSwitch = findViewById<MaterialSwitch>(R.id.switchLocationProfile)
+
+        keywordInput.setText(prefs.getString(Prefs.LOCATION_KEYWORD, "location"))
+        locationSwitch.isChecked = prefs.getBoolean(Prefs.LOCATION_ENABLED, false)
+
+        // Saved as you type, like the ring word.
+        keywordInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.LOCATION_KEYWORD, it.toString().trim()).apply()
+        }
+        locationSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.LOCATION_ENABLED, isChecked).apply()
+        }
     }
 
     // ---------------------------------------------------------------- Allowed sender

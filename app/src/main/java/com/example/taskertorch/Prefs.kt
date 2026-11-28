@@ -27,6 +27,10 @@ object Prefs {
 
     const val DEFAULT_DURATION_SEC = 60
 
+    // Location reply
+    const val LOCATION_ENABLED = "profile_location_enabled"
+    const val LOCATION_KEYWORD = "location_keyword"
+
     // Look of the app: "system", "light" or "dark"
     const val THEME_MODE = "theme_mode"
 }
