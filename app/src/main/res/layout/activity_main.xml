@@ -504,12 +504,34 @@
                     android:textColor="?attr/colorPrimary"
                     android:textStyle="bold" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchTvSms"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Play news by SMS" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Step 1 SMS:   wifi        Step 2 SMS:   tv &lt;YouTube link&gt;"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="wifi: the phone replies if it is already on Wi-Fi, or connects and replies with the Wi-Fi name. tv: plays the link on the TV, e.g.  tv https://youtu.be/abcdefghijk  Pair once first (below)."
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp" />
+
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:hint="TV address (e.g. 192.168.1.20)">
+                    android:hint="TV address (home TV: 192.168.1.2)">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/editTvHost"

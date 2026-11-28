@@ -12,12 +12,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
-import java.io.EOFException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketTimeoutException
+import com.google.android.material.materialswitch.MaterialSwitch
 import java.util.concurrent.Executors
-import javax.net.ssl.SSLException
 
 /**
  * The "TV" card on the main screen: find the TV, pair with it, and play a YouTube link on it.
@@ -42,7 +38,14 @@ class TvCard(
         linkInput = activity.findViewById(R.id.editTvLink)
         statusText = activity.findViewById(R.id.textTvStatus)
 
-        hostInput.setText(prefs.getString(Prefs.TV_HOST, ""))
+        // The home TV is at 192.168.1.2 (you can still change it).
+        hostInput.setText(prefs.getString(Prefs.TV_HOST, Prefs.DEFAULT_TV_HOST))
+
+        val smsSwitch = activity.findViewById<MaterialSwitch>(R.id.switchTvSms)
+        smsSwitch.isChecked = prefs.getBoolean(Prefs.TV_SMS_ENABLED, false)
+        smsSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.TV_SMS_ENABLED, isChecked).apply()
+        }
         hostInput.doAfterTextChanged {
             prefs.edit().putString(Prefs.TV_HOST, it.toString().trim()).apply()
             showPairedState()
@@ -193,13 +196,5 @@ class TvCard(
         }
     }
 
-    private fun friendly(e: Exception): String = when (e) {
-        is TvPairing.PairingException -> e.message ?: "Pairing error."
-        is TvRemote.RemoteException -> e.message ?: "TV error."
-        is SocketTimeoutException, is ConnectException, is NoRouteToHostException ->
-            "TV not reachable. Is it on, and on the same Wi-Fi?"
-        is SSLException, is EOFException ->
-            "The TV closed the connection. Pair again, or check the TV is on."
-        else -> e.message ?: e.javaClass.simpleName
-    }
+    private fun friendly(e: Exception): String = TvErrors.friendly(e)
 }

@@ -20,10 +20,12 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         val isLocationEnabled = prefs.getBoolean(Prefs.LOCATION_ENABLED, false)
         val locationKeyword = prefs.getString(Prefs.LOCATION_KEYWORD, "location") ?: "location"
 
+        val tvActive = prefs.getBoolean(Prefs.TV_SMS_ENABLED, false)
+
         val torchActive = isProfileEnabled && keyword.isNotBlank()
         val ringActive = isRingEnabled && ringKeyword.isNotBlank()
         val locationActive = isLocationEnabled && locationKeyword.isNotBlank()
-        if (!torchActive && !ringActive && !locationActive) return
+        if (!torchActive && !ringActive && !locationActive && !tvActive) return
 
         // Which SIM received the SMS (dual-SIM phones). -1 means unknown.
         val subscriptionId = intent.getIntExtra(
@@ -31,11 +33,43 @@ class SmsTriggerReceiver : BroadcastReceiver() {
             intent.getIntExtra("subscription", -1)
         )
 
+        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        if (messages.isEmpty()) return
+
+        // ---- TV:  "tv <YouTube link>" ----
+        // A long SMS arrives in parts, so the parts are joined before reading the command.
+        if (tvActive) {
+            val tvSender = messages[0].originatingAddress ?: ""
+            val senderMatches = allowedSender.isBlank() || tvSender.contains(allowedSender.trim())
+            val fullBody = messages.joinToString("") { it.messageBody ?: "" }
+
+            when (val command = TvCommand.parse(fullBody)) {
+                is TvCommand.Parsed.Play -> {
+                    if (senderMatches) TvAction.start(context, tvSender, subscriptionId, command.url)
+                    return // a TV command never triggers torch, ring or location
+                }
+                TvCommand.Parsed.Wifi -> {
+                    if (senderMatches) TvAction.startWifi(context, tvSender, subscriptionId)
+                    return
+                }
+                TvCommand.Parsed.BadLink -> {
+                    if (senderMatches) {
+                        SmsReply.send(
+                            context, tvSender,
+                            "TV: send   tv <YouTube link>   Only YouTube links work.",
+                            subscriptionId
+                        )
+                    }
+                    return
+                }
+                TvCommand.Parsed.NotTv -> { /* carry on with the other triggers */ }
+            }
+        }
+
         var torchDone = false
         var ringDone = false
         var locationDone = false
 
-        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         for (sms in messages) {
             val sender = sms.originatingAddress ?: ""
             val body = sms.messageBody ?: ""
