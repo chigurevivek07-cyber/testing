@@ -1,6 +1,7 @@
 package com.example.taskertorch
 
 import android.view.LayoutInflater
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -8,18 +9,26 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
-/** The "News channels" card: save a name and a YouTube link, and delete saved channels. */
+/** The "News channels" card: save a name and a YouTube link, and edit or delete saved channels. */
 class ChannelsCard(private val activity: AppCompatActivity) {
 
     private lateinit var list: LinearLayout
     private lateinit var nameInput: EditText
     private lateinit var linkInput: EditText
+    private lateinit var saveButton: Button
+    private lateinit var cancelButton: Button
+
+    /** The saved name being edited, or null when adding a new channel. */
+    private var editingName: String? = null
 
     fun bind() {
         list = activity.findViewById(R.id.channelList)
         nameInput = activity.findViewById(R.id.editChannelName)
         linkInput = activity.findViewById(R.id.editChannelLink)
-        activity.findViewById<Button>(R.id.buttonAddChannel).setOnClickListener { save() }
+        saveButton = activity.findViewById(R.id.buttonAddChannel)
+        cancelButton = activity.findViewById(R.id.buttonCancelChannelEdit)
+        saveButton.setOnClickListener { save() }
+        cancelButton.setOnClickListener { stopEditing() }
         refresh()
     }
 
@@ -30,13 +39,33 @@ class ChannelsCard(private val activity: AppCompatActivity) {
             name.isEmpty() -> toast("Type a channel name, for example TV9 Marathi")
             url == null -> toast("Type a YouTube link (youtube.com or youtu.be)")
             else -> {
+                // When editing, remove the old entry first so a renamed channel does not leave a copy.
+                editingName?.let { ChannelStore.remove(activity, it) }
                 ChannelStore.upsert(activity, ChannelStore.Channel(name, url))
-                nameInput.text.clear()
-                linkInput.text.clear()
-                refresh()
+                stopEditing()
                 toast("Saved. Text:  $name")
             }
         }
+    }
+
+    private fun startEditing(channel: ChannelStore.Channel) {
+        editingName = channel.name
+        nameInput.setText(channel.name)
+        linkInput.setText(channel.url)
+        saveButton.text = "Update channel"
+        cancelButton.visibility = View.VISIBLE
+        nameInput.requestFocus()
+        nameInput.setSelection(nameInput.text?.length ?: 0)
+    }
+
+    /** Clears the inputs and goes back to "add a new channel" mode. */
+    private fun stopEditing() {
+        editingName = null
+        nameInput.text?.clear()
+        linkInput.text?.clear()
+        saveButton.text = "Save channel"
+        cancelButton.visibility = View.GONE
+        refresh()
     }
 
     private fun refresh() {
@@ -51,9 +80,11 @@ class ChannelsCard(private val activity: AppCompatActivity) {
         for (channel in channels) {
             val row = LayoutInflater.from(activity).inflate(R.layout.item_channel, list, false)
             row.findViewById<TextView>(R.id.textChannel).text = "${channel.name}\n${channel.url}"
+            row.findViewById<TextView>(R.id.textChannelEdit).setOnClickListener { startEditing(channel) }
             row.findViewById<TextView>(R.id.textChannelDelete).setOnClickListener {
                 ChannelStore.remove(activity, channel.name)
-                refresh()
+                // If the channel being edited was just deleted, leave edit mode.
+                if (editingName == channel.name) stopEditing() else refresh()
             }
             list.addView(row)
         }

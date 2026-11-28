@@ -78,6 +78,7 @@ class MainActivity : AppCompatActivity() {
         bindTorch()
         bindRing()
         bindLocation()
+        bindCalls()
         tvCard = TvCard(this, prefs)
         tvCard.bind()
         ChannelsCard(this).bind()
@@ -155,6 +156,7 @@ class MainActivity : AppCompatActivity() {
         val list = mutableListOf(
             Manifest.permission.RECEIVE_SMS to "Receive SMS",
             Manifest.permission.SEND_SMS to "Send reply SMS",
+            Manifest.permission.CALL_PHONE to "Phone (make calls)",
             Manifest.permission.CAMERA to "Camera (flashlight)",
             Manifest.permission.READ_CONTACTS to "Contacts (show caller name)",
             Manifest.permission.ACCESS_FINE_LOCATION to "Location (precise)"
@@ -220,6 +222,22 @@ class MainActivity : AppCompatActivity() {
         }
         locationSwitch.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(Prefs.LOCATION_ENABLED, isChecked).apply()
+        }
+    }
+
+    // ---------------------------------------------------------------- Calls
+
+    private fun bindCalls() {
+        val callSwitch = findViewById<MaterialSwitch>(R.id.switchCallSms)
+        callSwitch.isChecked = prefs.getBoolean(Prefs.CALL_SMS_ENABLED, false)
+        callSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.CALL_SMS_ENABLED, isChecked).apply()
+        }
+
+        val internationalSwitch = findViewById<MaterialSwitch>(R.id.switchCallInternational)
+        internationalSwitch.isChecked = prefs.getBoolean(Prefs.CALL_ALLOW_INTERNATIONAL, false)
+        internationalSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.CALL_ALLOW_INTERNATIONAL, isChecked).apply()
         }
     }
 

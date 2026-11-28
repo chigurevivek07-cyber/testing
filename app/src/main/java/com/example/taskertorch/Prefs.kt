@@ -31,6 +31,11 @@ object Prefs {
     const val LOCATION_ENABLED = "profile_location_enabled"
     const val LOCATION_KEYWORD = "location_keyword"
 
+    // Calling a number by SMS
+    const val CALL_SMS_ENABLED = "call_sms_enabled"
+    const val CALL_ALLOW_INTERNATIONAL = "call_allow_international"
+    const val LAST_CALL_TIME = "last_call_time"
+
     // TV control
     const val DEFAULT_TV_HOST = "192.168.1.2"      // the home TV
     const val TV_SMS_ENABLED = "tv_sms_enabled"    // play news when an SMS "tv <link>" arrives

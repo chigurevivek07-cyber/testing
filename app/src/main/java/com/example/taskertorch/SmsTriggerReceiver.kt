@@ -6,6 +6,11 @@ import android.content.Intent
 import android.provider.Telephony
 
 class SmsTriggerReceiver : BroadcastReceiver() {
+
+    /** For calls the sender must match Allowed sender, and Allowed sender must not be empty. */
+    private fun isAllowedForCall(allowedSender: String, sender: String): Boolean =
+        allowedSender.isNotBlank() && sender.contains(allowedSender.trim())
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
 
@@ -21,11 +26,12 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         val locationKeyword = prefs.getString(Prefs.LOCATION_KEYWORD, "location") ?: "location"
 
         val tvActive = prefs.getBoolean(Prefs.TV_SMS_ENABLED, false)
+        val callActive = prefs.getBoolean(Prefs.CALL_SMS_ENABLED, false)
 
         val torchActive = isProfileEnabled && keyword.isNotBlank()
         val ringActive = isRingEnabled && ringKeyword.isNotBlank()
         val locationActive = isLocationEnabled && locationKeyword.isNotBlank()
-        if (!torchActive && !ringActive && !locationActive && !tvActive) return
+        if (!torchActive && !ringActive && !locationActive && !tvActive && !callActive) return
 
         // Which SIM received the SMS (dual-SIM phones). -1 means unknown.
         val subscriptionId = intent.getIntExtra(
@@ -35,6 +41,35 @@ class SmsTriggerReceiver : BroadcastReceiver() {
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         if (messages.isEmpty()) return
+
+        // ---- Call:  "call 9876543210"  or just the number ----
+        // Safety: this works ONLY when Allowed sender is filled in and the SMS comes from it.
+        // Anyone else is ignored silently (no reply), so strangers cannot make the phone call or text.
+        if (callActive) {
+            val callSender = messages[0].originatingAddress ?: ""
+            val callBody = messages.joinToString("") { it.messageBody ?: "" }
+            val allowInternational = prefs.getBoolean(Prefs.CALL_ALLOW_INTERNATIONAL, false)
+
+            when (val request = CallCommand.parse(callBody, allowInternational)) {
+                is CallCommand.Parsed.Dial -> {
+                    if (isAllowedForCall(allowedSender, callSender)) {
+                        CallAction.dial(context, callSender, subscriptionId, request.number)
+                    }
+                    return // a call request never triggers anything else
+                }
+                CallCommand.Parsed.BadNumber -> {
+                    if (isAllowedForCall(allowedSender, callSender)) {
+                        SmsReply.send(
+                            context, callSender,
+                            "Call: send   call 9876543210   (an Indian mobile number).",
+                            subscriptionId
+                        )
+                    }
+                    return
+                }
+                CallCommand.Parsed.NotCall -> { /* carry on with the other triggers */ }
+            }
+        }
 
         // ---- TV:  "tv <YouTube link>" ----
         // A long SMS arrives in parts, so the parts are joined before reading the command.
