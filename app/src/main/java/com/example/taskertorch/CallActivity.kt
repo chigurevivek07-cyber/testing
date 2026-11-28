@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 
@@ -57,7 +56,8 @@ class CallActivity : AppCompatActivity() {
     private fun readExtras(source: Intent) {
         sender = source.getStringExtra(RingService.EXTRA_SENDER) ?: ""
         subscriptionId = source.getIntExtra(RingService.EXTRA_SUB_ID, -1)
-        findViewById<TextView>(R.id.textCaller).text = sender.ifBlank { "Unknown number" }
+        val name = source.getStringExtra(RingService.EXTRA_NAME) ?: ""
+        CallScreen.bind(findViewById(android.R.id.content), name, sender)
     }
 
     private fun answer(action: String) {

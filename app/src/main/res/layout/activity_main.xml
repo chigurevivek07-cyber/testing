@@ -97,6 +97,15 @@
                     android:visibility="gone" />
 
                 <Button
+                    android:id="@+id/buttonAllowOverlay"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Allow show over other apps"
+                    android:visibility="gone" />
+
+                <Button
                     android:id="@+id/buttonAppSettings"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"

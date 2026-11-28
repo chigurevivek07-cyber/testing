@@ -1,5 +1,6 @@
 package com.example.taskertorch
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -37,7 +38,10 @@ class RingService : Service() {
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var sender: String = ""
+    private var callerName: String = ""      // name from contacts, empty if not saved
     private var subscriptionId: Int = -1
+
+    private val overlay by lazy { CallOverlay(this) }
 
     private val handler = Handler(Looper.getMainLooper())
     private val autoStop = Runnable {
@@ -60,12 +64,7 @@ class RingService : Service() {
                 // The tap may come from the call screen or from the notification buttons.
                 sender = intent?.getStringExtra(EXTRA_SENDER) ?: sender
                 subscriptionId = intent?.getIntExtra(EXTRA_SUB_ID, subscriptionId) ?: subscriptionId
-                if (action == ACTION_ACCEPT) {
-                    sendReply(Prefs.REPLY_ACCEPT, Prefs.DEFAULT_REPLY_ACCEPT)
-                } else {
-                    sendReply(Prefs.REPLY_DECLINE, Prefs.DEFAULT_REPLY_DECLINE)
-                }
-                stopSelf()
+                answer(action)
                 return START_NOT_STICKY
             }
         }
@@ -73,6 +72,7 @@ class RingService : Service() {
         // Normal start: a "ring" SMS arrived.
         sender = intent?.getStringExtra(EXTRA_SENDER) ?: ""
         subscriptionId = intent?.getIntExtra(EXTRA_SUB_ID, -1) ?: -1
+        callerName = ContactNames.lookup(this, sender) ?: ""
 
         ServiceCompat.startForeground(
             this,
@@ -80,6 +80,7 @@ class RingService : Service() {
             buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         )
+        showOverlayIfUnlocked()
 
         raiseVolume()
         stopPlaying()
@@ -92,8 +93,35 @@ class RingService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Accept or Decline: text the sender back and stop ringing. */
+    private fun answer(action: String?) {
+        if (action == ACTION_ACCEPT) {
+            sendReply(Prefs.REPLY_ACCEPT, Prefs.DEFAULT_REPLY_ACCEPT)
+        } else {
+            sendReply(Prefs.REPLY_DECLINE, Prefs.DEFAULT_REPLY_DECLINE)
+        }
+        stopSelf()
+    }
+
+    /**
+     * Locked phone: Android opens the call screen itself (full-screen notification).
+     * Unlocked phone: Android only shows a small banner, so we draw the call screen on top
+     * of the current app instead (needs "Display over other apps").
+     */
+    private fun showOverlayIfUnlocked() {
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (keyguard.isKeyguardLocked) return
+        overlay.show(
+            callerName,
+            sender,
+            onAccept = { answer(ACTION_ACCEPT) },
+            onDecline = { answer(ACTION_DECLINE) }
+        )
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(autoStop)
+        overlay.hide()
         stopPlaying()
         restoreVolume()
         // Tell the call screen (if open) to close itself.
@@ -196,6 +224,7 @@ class RingService : Service() {
         // Opens the call screen. On a locked phone Android shows it full screen.
         val screenIntent = Intent(this, CallActivity::class.java).apply {
             putExtra(EXTRA_SENDER, sender)
+            putExtra(EXTRA_NAME, callerName)
             putExtra(EXTRA_SUB_ID, subscriptionId)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
@@ -203,7 +232,7 @@ class RingService : Service() {
             this, 10, screenIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val who = sender.ifBlank { "Unknown number" }
+        val who = callerName.ifBlank { sender.ifBlank { "Unknown number" } }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Incoming ring")
@@ -227,6 +256,7 @@ class RingService : Service() {
         const val ACTION_FINISHED = "com.example.taskertorch.RING_FINISHED"
 
         const val EXTRA_SENDER = "extra_sender"
+        const val EXTRA_NAME = "extra_name"
         const val EXTRA_SUB_ID = "extra_sub_id"
 
         private const val CHANNEL_ID = "ring_call_channel"

@@ -34,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var fixPermissionsButton: Button
     private lateinit var allowFullScreenButton: Button
+    private lateinit var allowOverlayButton: Button
 
     // "Test sound" plays the chosen ringtone for 3 seconds.
     private var testPlayer: MediaPlayer? = null
@@ -65,6 +66,7 @@ class MainActivity : AppCompatActivity() {
         statusText = findViewById(R.id.textStatus)
         fixPermissionsButton = findViewById(R.id.buttonFixPermissions)
         allowFullScreenButton = findViewById(R.id.buttonAllowFullScreen)
+        allowOverlayButton = findViewById(R.id.buttonAllowOverlay)
         ringtoneName = findViewById(R.id.textRingtoneName)
 
         bindSetupStatus()
@@ -106,6 +108,11 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        allowOverlayButton.setOnClickListener {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        }
         findViewById<Button>(R.id.buttonAppSettings).setOnClickListener {
             startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
@@ -120,7 +127,8 @@ class MainActivity : AppCompatActivity() {
         val list = mutableListOf(
             Manifest.permission.RECEIVE_SMS to "Receive SMS",
             Manifest.permission.SEND_SMS to "Send reply SMS",
-            Manifest.permission.CAMERA to "Camera (flashlight)"
+            Manifest.permission.CAMERA to "Camera (flashlight)",
+            Manifest.permission.READ_CONTACTS to "Contacts (show caller name)"
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             list.add(Manifest.permission.POST_NOTIFICATIONS to "Notifications")
@@ -144,11 +152,14 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 34) {
             lines.add((if (fullScreenOk) "✔  " else "✘  ") + "Lock-screen call screen")
         }
+        val overlayOk = Settings.canDrawOverlays(this)
+        lines.add((if (overlayOk) "✔  " else "✘  ") + "Show over other apps (call screen)")
         statusText.text = lines.joinToString("\n")
 
         fixPermissionsButton.visibility =
             if (missingPermissions().isNotEmpty()) View.VISIBLE else View.GONE
         allowFullScreenButton.visibility = if (fullScreenOk) View.GONE else View.VISIBLE
+        allowOverlayButton.visibility = if (overlayOk) View.GONE else View.VISIBLE
     }
 
     // ---------------------------------------------------------------- Allowed sender
