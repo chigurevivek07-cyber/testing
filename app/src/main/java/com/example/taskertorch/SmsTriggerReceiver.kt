@@ -43,7 +43,20 @@ class SmsTriggerReceiver : BroadcastReceiver() {
             val senderMatches = allowedSender.isBlank() || tvSender.contains(allowedSender.trim())
             val fullBody = messages.joinToString("") { it.messageBody ?: "" }
 
-            when (val command = TvCommand.parse(fullBody)) {
+            val parsed = TvCommand.parse(fullBody)
+
+            // A saved channel name, for example "tv9 marathi" (or "tv tv9 marathi").
+            if (parsed !is TvCommand.Parsed.Play && parsed !is TvCommand.Parsed.Wifi) {
+                val channel = ChannelStore.match(context, fullBody)
+                if (channel != null) {
+                    if (senderMatches) {
+                        TvAction.start(context, tvSender, subscriptionId, channel.url, channel.name)
+                    }
+                    return
+                }
+            }
+
+            when (val command = parsed) {
                 is TvCommand.Parsed.Play -> {
                     if (senderMatches) TvAction.start(context, tvSender, subscriptionId, command.url)
                     return // a TV command never triggers torch, ring or location

@@ -28,6 +28,7 @@ class TvService : Service() {
         val subscriptionId = intent?.getIntExtra(EXTRA_SUB_ID, -1) ?: -1
         val url = intent?.getStringExtra(EXTRA_URL) ?: ""
         val wifiOnly = intent?.getBooleanExtra(EXTRA_WIFI_ONLY, false) ?: false
+        val label = intent?.getStringExtra(EXTRA_LABEL) ?: ""
 
         try {
             ServiceCompat.startForeground(
@@ -45,7 +46,7 @@ class TvService : Service() {
 
         Thread {
             val reply = try {
-                if (wifiOnly) connectWifi() else playOnTv(url)
+                if (wifiOnly) connectWifi() else playOnTv(url, label)
             } catch (e: Exception) {
                 e.printStackTrace()
                 if (wifiOnly) "Wi-Fi problem: ${e.message ?: e.javaClass.simpleName}"
@@ -75,7 +76,7 @@ class TvService : Service() {
     }
 
     /** The "tv <link>" command. Returns the text to send back. */
-    private fun playOnTv(url: String): String {
+    private fun playOnTv(url: String, label: String): String {
         val prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         val host = (prefs.getString(Prefs.TV_HOST, Prefs.DEFAULT_TV_HOST) ?: "")
             .ifBlank { Prefs.DEFAULT_TV_HOST }
@@ -88,8 +89,11 @@ class TvService : Service() {
         val wifi = TvWifi.waitForWifi(this, WIFI_WAIT_MS)
         val network = wifi.network ?: return wifi.problem ?: "Phone is not on Wi-Fi."
 
-        TvWifi.usingNetwork(this, network) { TvRemote.launchLink(this, host, url) }
-        return "News is playing on the TV."
+        TvWifi.usingNetwork(this, network) {
+            // A ".../live" channel link is turned into the link of the stream that is live now.
+            TvRemote.launchLink(this, host, LiveLinkResolver.resolve(url))
+        }
+        return if (label.isNotBlank()) "$label is playing on the TV." else "News is playing on the TV."
     }
 
     private fun buildNotification(wifiOnly: Boolean): Notification {
@@ -112,6 +116,7 @@ class TvService : Service() {
         const val EXTRA_SUB_ID = "extra_sub_id"
         const val EXTRA_URL = "extra_url"
         const val EXTRA_WIFI_ONLY = "extra_wifi_only"
+        const val EXTRA_LABEL = "extra_label"
 
         private const val CHANNEL_ID = "tv_channel"
         private const val NOTIFICATION_ID = 1003
@@ -122,13 +127,15 @@ class TvService : Service() {
             sender: String,
             subscriptionId: Int,
             url: String,
-            wifiOnly: Boolean
+            wifiOnly: Boolean,
+            label: String = ""
         ): Intent =
             Intent(context, TvService::class.java).apply {
                 putExtra(EXTRA_SENDER, sender)
                 putExtra(EXTRA_SUB_ID, subscriptionId)
                 putExtra(EXTRA_URL, url)
                 putExtra(EXTRA_WIFI_ONLY, wifiOnly)
+                putExtra(EXTRA_LABEL, label)
             }
     }
 }

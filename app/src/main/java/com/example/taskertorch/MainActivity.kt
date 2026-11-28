@@ -80,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         bindLocation()
         tvCard = TvCard(this, prefs)
         tvCard.bind()
+        ChannelsCard(this).bind()
         bindTheme()
 
         showRingtoneName()

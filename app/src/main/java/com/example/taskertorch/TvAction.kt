@@ -6,8 +6,13 @@ import androidx.core.content.ContextCompat
 object TvAction {
 
     /** Play [url] on the TV and text the result back to [sender]. */
-    fun start(context: Context, sender: String, subscriptionId: Int, url: String) =
-        launch(context, TvService.buildIntent(context, sender, subscriptionId, url, wifiOnly = false), sender, subscriptionId)
+    fun start(context: Context, sender: String, subscriptionId: Int, url: String, label: String = "") =
+        launch(
+            context,
+            TvService.buildIntent(context, sender, subscriptionId, url, wifiOnly = false, label = label),
+            sender,
+            subscriptionId
+        )
 
     /** Get the phone onto Wi-Fi and text the Wi-Fi name back to [sender]. */
     fun startWifi(context: Context, sender: String, subscriptionId: Int) =
