@@ -42,11 +42,12 @@ object LiveLinkResolver {
     class Result(val link: String, val kind: Kind)
 
     fun resolve(context: Context, url: String): Result {
-        if (!isChannelLiveLink(url)) return Result(url, Kind.DIRECT)
+        // A channel link (home page or /live) is turned into the channel's "/live" page.
+        val livePage = liveUrlFor(url) ?: return Result(url, Kind.DIRECT)
 
         for (network in networksToTry(context)) {
             val found = try {
-                fetchCanonical(url, network)
+                fetchCanonical(livePage, network)
             } catch (e: Exception) {
                 e.printStackTrace()
                 null
@@ -87,19 +88,38 @@ object LiveLinkResolver {
         connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
         try {
             val html = connection.inputStream.bufferedReader().use { readLimited(it) }
+
+            // If the channel is NOT live, YouTube may point /live at an old recording.
+            // The page then says "isLiveNow":false, so do not use it.
+            if (html.contains("\"isLiveNow\":false")) return null
+
             return CANONICAL.find(html)?.groupValues?.get(1)
         } finally {
             connection.disconnect()
         }
     }
 
-    /** True for links that end in /live and name a channel, not a video. */
-    private fun isChannelLiveLink(url: String): Boolean {
+    /**
+     * For a channel link, returns that channel's "/live" page. For anything else (a video link)
+     * returns null. These all give the same result:
+     *   https://www.youtube.com/@TV9MarathiLive
+     *   https://www.youtube.com/@TV9MarathiLive/live
+     *   https://www.youtube.com/channel/UCxxxxxxxx   (also /c/name and /user/name)
+     */
+    private fun liveUrlFor(url: String): String? {
         val uri = Uri.parse(url)
-        val host = uri.host?.lowercase() ?: return false
-        if (host == "youtu.be") return false
+        val host = uri.host?.lowercase() ?: return null
+        if (host == "youtu.be") return null
+
         val segments = uri.pathSegments
-        return segments.size >= 2 && segments.last() == "live"
+        val first = segments.firstOrNull() ?: return null
+        val channelPath = when {
+            first.startsWith("@") -> "/$first"
+            (first == "channel" || first == "c" || first == "user") && segments.size >= 2 ->
+                "/$first/${segments[1]}"
+            else -> return null
+        }
+        return "https://www.youtube.com$channelPath/live"
     }
 
     private fun readLimited(reader: Reader): String {

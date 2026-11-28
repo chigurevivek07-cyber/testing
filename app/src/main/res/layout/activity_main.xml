@@ -666,7 +666,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Tip: in the YouTube app open the official channel (verified tick), tap Share and copy the link. A link ending in /live always opens whatever is live now."
+                    android:text="Tip: paste the channel's home page link, for example https://www.youtube.com/@TV9MarathiLive  The app finds the live video by itself each time."
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="12sp" />
             </LinearLayout>
