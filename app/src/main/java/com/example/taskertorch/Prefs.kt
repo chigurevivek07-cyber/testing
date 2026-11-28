@@ -1,13 +1,13 @@
 package com.example.taskertorch
 
-/** Names of the saved settings used by the ring feature. */
+/** Names of the saved settings. */
 object Prefs {
     const val FILE = "tasker_clone_prefs"
     const val RING_ENABLED = "profile_ring_enabled"
     const val RING_KEYWORD = "ring_keyword"
     const val RINGTONE_URI = "ringtone_uri"
 
-    // Allowed sender (already read by the receiver; now it has a box in the app)
+    // Allowed sender (applies to torch and ring)
     const val ALLOWED_SENDER = "allowed_sender"
 
     // Text messages sent back to the person who texted "ring"
@@ -18,4 +18,15 @@ object Prefs {
     const val DEFAULT_REPLY_ACCEPT = "Received"
     const val DEFAULT_REPLY_DECLINE = "Declined"
     const val DEFAULT_REPLY_NO_ANSWER = "No answer"
+
+    // Ring options
+    const val RING_DURATION_SEC = "ring_duration_sec"      // 30, 60 or 120
+    const val RING_MAX_VOLUME = "ring_max_volume"          // true = alarm volume to maximum while ringing
+    const val RING_VIBRATE = "ring_vibrate"
+    const val SAVED_ALARM_VOLUME = "saved_alarm_volume"    // user's own volume, kept while we raise it
+
+    const val DEFAULT_DURATION_SEC = 60
+
+    // Look of the app: "system", "light" or "dark"
+    const val THEME_MODE = "theme_mode"
 }

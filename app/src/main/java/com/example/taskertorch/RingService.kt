@@ -9,13 +9,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
@@ -24,12 +26,16 @@ import androidx.core.app.ServiceCompat
  *
  * - Accept  -> stop ringing, text the sender "Received" (text is editable in the app)
  * - Decline -> stop ringing, text the sender "Declined"
- * - Nobody answers for one minute -> stop ringing, text "No answer" (leave it blank to send nothing)
+ * - Nobody answers for the chosen time (30 s / 1 min / 2 min) -> stop, text "No answer"
  * - Stop    -> stop ringing, no text
+ *
+ * While ringing it can raise the alarm volume to maximum and vibrate. The user's own
+ * alarm volume is put back when ringing ends.
  */
 class RingService : Service() {
 
     private var player: MediaPlayer? = null
+    private var vibrator: Vibrator? = null
     private var sender: String = ""
     private var subscriptionId: Int = -1
 
@@ -38,6 +44,8 @@ class RingService : Service() {
         sendReply(Prefs.REPLY_NO_ANSWER, Prefs.DEFAULT_REPLY_NO_ANSWER)
         stopSelf()
     }
+
+    private val prefs by lazy { getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,69 +81,96 @@ class RingService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         )
 
-        startPlaying()
+        raiseVolume()
+        stopPlaying()
+        player = RingtonePlayer.createSaved(this)
+        startVibration()
+
+        val seconds = prefs.getInt(Prefs.RING_DURATION_SEC, Prefs.DEFAULT_DURATION_SEC)
         handler.removeCallbacks(autoStop)
-        handler.postDelayed(autoStop, AUTO_STOP_MS)
+        handler.postDelayed(autoStop, seconds * 1000L)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(autoStop)
         stopPlaying()
+        restoreVolume()
         // Tell the call screen (if open) to close itself.
         sendBroadcast(Intent(ACTION_FINISHED).setPackage(packageName))
         super.onDestroy()
     }
 
     private fun sendReply(prefKey: String, defaultText: String) {
-        val prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         val text = prefs.getString(prefKey, defaultText) ?: defaultText
         SmsReply.send(this, sender, text, subscriptionId)
     }
 
-    private fun startPlaying() {
-        stopPlaying()
-        val saved = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
-            .getString(Prefs.RINGTONE_URI, "") ?: ""
-        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        val chosenUri = if (saved.isBlank()) defaultUri else Uri.parse(saved)
-
-        // If the chosen file cannot be played, fall back to the default ringtone.
-        player = createPlayer(chosenUri) ?: createPlayer(defaultUri)
+    private fun stopPlaying() {
+        RingtonePlayer.stop(player)
+        player = null
+        vibrator?.cancel()
+        vibrator = null
     }
 
-    private fun createPlayer(uri: Uri): MediaPlayer? {
-        val mp = MediaPlayer()
-        return try {
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM) // rings even if phone is on silent
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
+    // ---- Maximum alarm volume (then put the user's volume back) ----
+
+    private fun raiseVolume() {
+        if (!prefs.getBoolean(Prefs.RING_MAX_VOLUME, true)) return
+        try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            // Keep the first (real) volume if a second ring arrives while still ringing,
+            // or if an earlier ring was cut short before it could restore the volume.
+            if (prefs.getInt(Prefs.SAVED_ALARM_VOLUME, -1) < 0) {
+                prefs.edit()
+                    .putInt(Prefs.SAVED_ALARM_VOLUME, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+                    .apply()
+            }
+            audio.setStreamVolume(
+                AudioManager.STREAM_ALARM,
+                audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
+                0
             )
-            mp.setDataSource(this, uri)
-            mp.isLooping = true
-            mp.prepare()
-            mp.start()
-            mp
         } catch (e: Exception) {
             e.printStackTrace()
-            mp.release()
-            null
         }
     }
 
-    private fun stopPlaying() {
-        player?.let {
-            try {
-                if (it.isPlaying) it.stop()
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-            it.release()
+    private fun restoreVolume() {
+        val saved = prefs.getInt(Prefs.SAVED_ALARM_VOLUME, -1)
+        if (saved < 0) return
+        try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, saved, 0)
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
-        player = null
+        prefs.edit().remove(Prefs.SAVED_ALARM_VOLUME).apply()
     }
+
+    // ---- Vibration ----
+
+    @Suppress("DEPRECATION")
+    private fun startVibration() {
+        if (!prefs.getBoolean(Prefs.RING_VIBRATE, true)) return
+        try {
+            val v = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            val effect = VibrationEffect.createWaveform(longArrayOf(0, 800, 600), 0) // repeat
+            v.vibrate(
+                effect,
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+            )
+            vibrator = v
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    // ---- Notification ----
 
     private fun serviceAction(requestCode: Int, action: String): PendingIntent =
         PendingIntent.getService(
@@ -196,7 +231,6 @@ class RingService : Service() {
 
         private const val CHANNEL_ID = "ring_call_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val AUTO_STOP_MS = 60_000L
 
         fun buildIntent(context: Context, action: String?, sender: String, subscriptionId: Int): Intent =
             Intent(context, RingService::class.java).apply {

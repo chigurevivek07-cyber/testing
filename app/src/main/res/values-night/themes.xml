@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Dark look: near-black surfaces, brighter orange accent -->
+    <style name="Theme.Aquire" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#FF8A3D</item>
+        <item name="colorOnPrimary">#3B1600</item>
+        <item name="colorPrimaryContainer">#7A2E00</item>
+        <item name="colorOnPrimaryContainer">#FFDBCC</item>
+        <item name="android:colorBackground">#0E0E12</item>
+        <item name="colorSurface">#17171C</item>
+        <item name="colorOutline">#4A433F</item>
+    </style>
+
+</resources>

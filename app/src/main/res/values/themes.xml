@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Light look: white surfaces, flame-orange accent (taken from the ram icon) -->
+    <style name="Theme.Aquire" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#C2410C</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#FFDBCC</item>
+        <item name="colorOnPrimaryContainer">#3B0A00</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOutline">#C9BDB6</item>
+    </style>
+
+    <!-- Round picture for the header icon -->
+    <style name="CircleImage">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
+</resources>
