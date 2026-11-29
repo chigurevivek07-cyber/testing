@@ -397,6 +397,17 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString(Prefs.PAY_SENDERS, it.toString().trim()).apply()
         }
 
+        val accountInput = findViewById<EditText>(R.id.editPayAccount)
+        accountInput.setText(prefs.getString(Prefs.PAY_ACCOUNT_DIGITS, ""))
+        accountInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.PAY_ACCOUNT_DIGITS, it.toString().trim()).apply()
+        }
+
+        findViewById<Button>(R.id.buttonPayReset).setOnClickListener {
+            PaymentGuard.reset(this)
+            Toast.makeText(this, "Saved balances and references forgotten.", Toast.LENGTH_SHORT).show()
+        }
+
         findViewById<Button>(R.id.buttonTestPay).setOnClickListener {
             val template = sentenceInput.text.toString().trim().ifBlank { Prefs.DEFAULT_PAY_TEMPLATE }
             speakSample(PaymentAlert.sentence(template, PaymentAlert.Credit(500, 0)))

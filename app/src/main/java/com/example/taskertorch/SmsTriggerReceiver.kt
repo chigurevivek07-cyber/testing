@@ -48,14 +48,40 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         // Bank SMS do not come from Allowed sender, so this has its own optional sender filter.
         if (payActive) {
             val paySender = messages[0].originatingAddress ?: ""
-            val credit = PaymentAlert.parseCredit(messages.joinToString("") { it.messageBody ?: "" })
+            val payBody = messages.joinToString("") { it.messageBody ?: "" }
+            val credit = PaymentAlert.parseCredit(payBody)
             val filter = prefs.getString(Prefs.PAY_SENDERS, "") ?: ""
-            if (credit != null && PaymentAlert.senderAllowed(filter, paySender)) {
-                val template = (prefs.getString(Prefs.PAY_TEMPLATE, Prefs.DEFAULT_PAY_TEMPLATE) ?: "")
-                    .ifBlank { Prefs.DEFAULT_PAY_TEMPLATE }
-                PaymentAlert.announce(context, PaymentAlert.sentence(template, credit))
+            val accountDigits = prefs.getString(Prefs.PAY_ACCOUNT_DIGITS, "") ?: ""
+
+            // Only a real bank-style sender NAME counts (never a normal phone number), and the SMS
+            // must mention your account if you typed its last digits.
+            val fromMyBank = PaymentAlert.senderAllowed(filter, paySender) &&
+                PaymentAlert.accountMatches(payBody, accountDigits)
+
+            if (fromMyBank && credit != null) {
+                // Two more checks against old or edited messages: a repeated reference number,
+                // and a balance that is not "last balance + this amount".
+                when (PaymentGuard.evaluate(context, paySender, payBody, credit)) {
+                    PaymentGuard.Verdict.OK -> {
+                        val template = (prefs.getString(Prefs.PAY_TEMPLATE, Prefs.DEFAULT_PAY_TEMPLATE) ?: "")
+                            .ifBlank { Prefs.DEFAULT_PAY_TEMPLATE }
+                        PaymentAlert.announce(context, PaymentAlert.sentence(template, credit))
+                    }
+                    PaymentGuard.Verdict.REPEATED_REFERENCE -> PaymentGuard.warn(
+                        context,
+                        "No alert: this reference number was already announced (old or repeated message)."
+                    )
+                    PaymentGuard.Verdict.BALANCE_MISMATCH -> PaymentGuard.warn(
+                        context,
+                        "No alert: the balance in this message does not match the last balance plus the amount. " +
+                            "Check your bank app."
+                    )
+                }
                 return // a payment SMS never triggers torch, ring or anything else
             }
+
+            // Other SMS from your bank (debits...) only keep the saved balance up to date.
+            if (fromMyBank) PaymentGuard.observeOther(context, paySender, payBody)
         }
 
         // ---- Call:  "call 9876543210"  or just the number ----

@@ -39,7 +39,11 @@ object Prefs {
     // Payment voice alert (credits only, in Marathi)
     const val PAY_ENABLED = "pay_enabled"
     const val PAY_TEMPLATE = "pay_template"
-    const val PAY_SENDERS = "pay_senders"                  // optional: only these senders
+    const val PAY_SENDERS = "pay_senders"                  // optional: only these bank names
+    const val PAY_ACCOUNT_DIGITS = "pay_account_digits"    // optional: last digits of your account
+    const val PAY_SEEN_REFS = "pay_seen_refs"              // references already announced (replay protection)
+    const val PAY_LAST_BALANCES = "pay_last_balances"      // last balance seen per account (balance check)
+    const val PAY_SUSPECT_BALANCES = "pay_suspect_balances" // balance of an SMS that was refused
     const val DEFAULT_PAY_TEMPLATE = "पेमेंट मिळाले, {amount}."
 
     // Location reply

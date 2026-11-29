@@ -530,13 +530,28 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:hint="Only SMS from these senders (optional)">
+                    android:hint="Bank name in the sender (optional, e.g. HDFC)">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/editPaySenders"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="text" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="Last 4 digits of your account (optional)">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/editPayAccount"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:maxLength="6" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <Button
@@ -550,8 +565,30 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Old or edited message protection"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1) A reference number (UPI Ref) that was already announced is never announced again.   2) The balance in the SMS (Avl bal) must equal the last balance plus the amount. A message that fails either check is ignored and a warning notification is shown, so you can check your bank app."
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/buttonPayReset"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Forget saved balances and references" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Safety: anyone can send a fake 'credited' SMS. Type part of your bank's sender name above (the name shown on its SMS) so only your bank counts. Needs a Marathi voice in the phone's Text-to-speech settings."
+                    android:text="Only real bank SMS count: the sender must be a NAME like AX-HDFCBK. A message from a normal phone number (a friend who copy-pasted 'credited') is always ignored. For more safety type your bank name and the last digits of your account. Needs a Marathi voice in the phone's Text-to-speech settings."
                     android:textColor="?attr/colorPrimary"
                     android:textSize="12sp"
                     android:textStyle="bold" />

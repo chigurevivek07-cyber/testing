@@ -53,15 +53,39 @@ object PaymentAlert {
     fun sentence(template: String, credit: Credit): String =
         template.replace("{amount}", amountText(credit))
 
+    // Banks send SMS from a NAME, such as AX-HDFCBK, VM-SBIUPI or JD-ICICIB-S. Ordinary people
+    // send from a phone NUMBER. So a sender with letters in it (and no spaces or symbols) is
+    // bank-style, and a plain number is not.
+    private val BANK_STYLE_SENDER = Regex("^[A-Za-z0-9-]{3,15}$")
+
+    /** True for sender names like AX-HDFCBK. False for phone numbers, short codes and e-mail addresses. */
+    fun isBankStyleSender(sender: String): Boolean {
+        val name = sender.trim()
+        return BANK_STYLE_SENDER.matches(name) && name.any { it.isLetter() }
+    }
+
     /**
-     * Optional filter: only SMS whose sender name contains one of the typed words count
-     * (for example the bank's short name). Empty filter = any sender.
+     * Who may trigger a payment alert:
+     *  1. the sender must be a bank-style NAME. A normal phone number NEVER counts, so a friend
+     *     who copy-pastes a "credited" message cannot trigger it;
+     *  2. and, if you typed bank names in the filter, the sender name must contain one of them.
      */
     fun senderAllowed(filter: String, sender: String): Boolean {
+        if (!isBankStyleSender(sender)) return false
+
         val words = filter.split(",", " ", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         if (words.isEmpty()) return true
         val name = sender.lowercase()
         return words.any { name.contains(it) }
+    }
+
+    /**
+     * Optional check: if you typed the last digits of your account, the SMS must contain them
+     * (real bank SMS say things like "A/c XX1234"). Empty = no check.
+     */
+    fun accountMatches(body: String, accountDigits: String): Boolean {
+        val digits = accountDigits.filter { it.isDigit() }
+        return digits.isEmpty() || body.contains(digits)
     }
 
     /** Starts the spoken alert. */
