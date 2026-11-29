@@ -36,6 +36,7 @@ import androidx.core.app.ServiceCompat
 class RingService : Service() {
 
     private var player: MediaPlayer? = null
+    private var speaker: MarathiSpeaker? = null
     private var vibrator: Vibrator? = null
     private var sender: String = ""
     private var callerName: String = ""      // name from contacts, empty if not saved
@@ -84,7 +85,11 @@ class RingService : Service() {
 
         raiseVolume()
         stopPlaying()
-        player = RingtonePlayer.createSaved(this)
+        if (prefs.getBoolean(Prefs.RING_SPEAK, false)) {
+            startSpeaking() // a Marathi sentence with the caller's name, instead of the ringtone
+        } else {
+            player = RingtonePlayer.createSaved(this)
+        }
         startVibration()
 
         val seconds = prefs.getInt(Prefs.RING_DURATION_SEC, Prefs.DEFAULT_DURATION_SEC)
@@ -134,7 +139,26 @@ class RingService : Service() {
         SmsReply.send(this, sender, text, subscriptionId)
     }
 
+    /** Says e.g. "विवेक खाली आला आहे, चावी द्या." again and again until the ring ends. */
+    private fun startSpeaking() {
+        val template = (prefs.getString(Prefs.RING_SPEAK_TEMPLATE, Prefs.DEFAULT_RING_SPEAK_TEMPLATE) ?: "")
+            .ifBlank { Prefs.DEFAULT_RING_SPEAK_TEMPLATE }
+        val sentence = SpokenNames.sentence(this, template, callerName)
+
+        speaker = MarathiSpeaker(this) { ready ->
+            val current = speaker
+            if (ready && current != null) {
+                current.speak(sentence, 0)
+            } else if (player == null) {
+                // The phone has no Marathi voice: ring with the normal ringtone instead.
+                player = RingtonePlayer.createSaved(this)
+            }
+        }
+    }
+
     private fun stopPlaying() {
+        speaker?.shutdown()
+        speaker = null
         RingtonePlayer.stop(player)
         player = null
         vibrator?.cancel()

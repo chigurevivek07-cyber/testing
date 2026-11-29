@@ -8,8 +8,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
 
-/** The "News channels" card: save a name and a YouTube link, and edit or delete saved channels. */
+/**
+ * The "News channels" card: save a name and a YouTube link, and edit or delete saved channels.
+ * It also fills the TV buttons at the top of the screen (one per saved channel).
+ */
 class ChannelsCard(private val activity: AppCompatActivity) {
 
     private lateinit var list: LinearLayout
@@ -17,6 +21,8 @@ class ChannelsCard(private val activity: AppCompatActivity) {
     private lateinit var linkInput: EditText
     private lateinit var saveButton: Button
     private lateinit var cancelButton: Button
+    private lateinit var quickScroll: View
+    private lateinit var quickButtons: LinearLayout
 
     /** The saved name being edited, or null when adding a new channel. */
     private var editingName: String? = null
@@ -27,6 +33,8 @@ class ChannelsCard(private val activity: AppCompatActivity) {
         linkInput = activity.findViewById(R.id.editChannelLink)
         saveButton = activity.findViewById(R.id.buttonAddChannel)
         cancelButton = activity.findViewById(R.id.buttonCancelChannelEdit)
+        quickScroll = activity.findViewById(R.id.tvQuickScroll)
+        quickButtons = activity.findViewById(R.id.tvQuickButtons)
         saveButton.setOnClickListener { save() }
         cancelButton.setOnClickListener { stopEditing() }
         refresh()
@@ -68,9 +76,36 @@ class ChannelsCard(private val activity: AppCompatActivity) {
         refresh()
     }
 
+    /**
+     * The buttons at the top of the screen, one per saved channel.
+     * One channel: "TV". Two or more: "TV 1", "TV 2", ... in the order they were saved.
+     * No channels: the whole row is hidden.
+     */
+    private fun showQuickButtons(channels: List<ChannelStore.Channel>) {
+        quickButtons.removeAllViews()
+        quickScroll.visibility = if (channels.isEmpty()) View.GONE else View.VISIBLE
+        val gap = (8 * activity.resources.displayMetrics.density).toInt()
+
+        channels.forEachIndexed { index, channel ->
+            val label = if (channels.size == 1) "TV" else "TV ${index + 1}"
+            val button = MaterialButton(activity)
+            button.text = label
+            button.setOnClickListener {
+                toast("$label: playing ${channel.name} on the TV...")
+                TvAction.startFromApp(activity, channel.url, channel.name)
+            }
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            params.marginEnd = gap
+            quickButtons.addView(button, params)
+        }
+    }
+
     private fun refresh() {
         list.removeAllViews()
         val channels = ChannelStore.load(activity)
+        showQuickButtons(channels)
         if (channels.isEmpty()) {
             val empty = TextView(activity)
             empty.text = "No channels saved yet."

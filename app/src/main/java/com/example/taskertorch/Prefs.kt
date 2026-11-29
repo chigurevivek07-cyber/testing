@@ -30,6 +30,18 @@ object Prefs {
 
     const val DEFAULT_DURATION_SEC = 60
 
+    // Ring: say a Marathi sentence with the caller's name instead of playing the ringtone
+    const val RING_SPEAK = "ring_speak"
+    const val RING_SPEAK_TEMPLATE = "ring_speak_template"
+    const val SPOKEN_NAMES = "spoken_names"                // lines like:  Vivek = विवेक
+    const val DEFAULT_RING_SPEAK_TEMPLATE = "{name} खाली आला आहे, चावी द्या."
+
+    // Payment voice alert (credits only, in Marathi)
+    const val PAY_ENABLED = "pay_enabled"
+    const val PAY_TEMPLATE = "pay_template"
+    const val PAY_SENDERS = "pay_senders"                  // optional: only these senders
+    const val DEFAULT_PAY_TEMPLATE = "पेमेंट मिळाले, {amount}."
+
     // Location reply
     const val LOCATION_ENABLED = "profile_location_enabled"
     const val LOCATION_KEYWORD = "location_keyword"

@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -39,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var allowOverlayButton: Button
     private lateinit var allowBackgroundLocationButton: Button
     private lateinit var tvCard: TvCard
+    private var testSpeaker: MarathiSpeaker? = null
 
     // "Test sound" plays the chosen ringtone for 3 seconds.
     private var testPlayer: MediaPlayer? = null
@@ -80,6 +82,7 @@ class MainActivity : AppCompatActivity() {
         bindRing()
         bindLocation()
         bindCalls()
+        bindPayments()
         tvCard = TvCard(this, prefs)
         tvCard.bind()
         ChannelsCard(this).bind()
@@ -102,6 +105,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         tvCard.destroy()
+        testSpeaker?.shutdown()
         super.onDestroy()
     }
 
@@ -340,6 +344,88 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.buttonPickRingtone).setOnClickListener { openRingtonePicker() }
         findViewById<Button>(R.id.buttonTestRingtone).setOnClickListener { toggleTest() }
         findViewById<Button>(R.id.buttonStopRing).setOnClickListener { RingAction.stop(this) }
+
+        bindRingVoice()
+    }
+
+    // ---------------------------------------------------------------- Spoken Marathi sentences
+
+    /** "Say the sender's name instead of the ringtone": the switch, the sentence and the name list. */
+    private fun bindRingVoice() {
+        val speakSwitch = findViewById<MaterialSwitch>(R.id.switchRingSpeak)
+        speakSwitch.isChecked = prefs.getBoolean(Prefs.RING_SPEAK, false)
+        speakSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.RING_SPEAK, isChecked).apply()
+        }
+
+        val sentenceInput = findViewById<EditText>(R.id.editRingSentence)
+        sentenceInput.setText(prefs.getString(Prefs.RING_SPEAK_TEMPLATE, Prefs.DEFAULT_RING_SPEAK_TEMPLATE))
+        sentenceInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.RING_SPEAK_TEMPLATE, it.toString().trim()).apply()
+        }
+
+        val namesInput = findViewById<EditText>(R.id.editSpokenNames)
+        namesInput.setText(prefs.getString(Prefs.SPOKEN_NAMES, ""))
+        namesInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.SPOKEN_NAMES, it.toString()).apply()
+        }
+
+        findViewById<Button>(R.id.buttonTestVoice).setOnClickListener {
+            val template = sentenceInput.text.toString().trim()
+                .ifBlank { Prefs.DEFAULT_RING_SPEAK_TEMPLATE }
+            speakSample(SpokenNames.sentence(this, template, "Vivek"))
+        }
+    }
+
+    /** The "Payment alert (Marathi)" card. */
+    private fun bindPayments() {
+        val paySwitch = findViewById<MaterialSwitch>(R.id.switchPay)
+        paySwitch.isChecked = prefs.getBoolean(Prefs.PAY_ENABLED, false)
+        paySwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.PAY_ENABLED, isChecked).apply()
+        }
+
+        val sentenceInput = findViewById<EditText>(R.id.editPaySentence)
+        sentenceInput.setText(prefs.getString(Prefs.PAY_TEMPLATE, Prefs.DEFAULT_PAY_TEMPLATE))
+        sentenceInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.PAY_TEMPLATE, it.toString().trim()).apply()
+        }
+
+        val sendersInput = findViewById<EditText>(R.id.editPaySenders)
+        sendersInput.setText(prefs.getString(Prefs.PAY_SENDERS, ""))
+        sendersInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.PAY_SENDERS, it.toString().trim()).apply()
+        }
+
+        findViewById<Button>(R.id.buttonTestPay).setOnClickListener {
+            val template = sentenceInput.text.toString().trim().ifBlank { Prefs.DEFAULT_PAY_TEMPLATE }
+            speakSample(PaymentAlert.sentence(template, PaymentAlert.Credit(500, 0)))
+        }
+    }
+
+    /** Plays a sample sentence once. If the phone has no Marathi voice, offers to install it. */
+    private fun speakSample(sentence: String) {
+        testSpeaker?.shutdown()
+        testSpeaker = MarathiSpeaker(this) { ready ->
+            val current = testSpeaker
+            if (ready && current != null) current.speak(sentence, 1) else offerVoiceInstall()
+        }
+    }
+
+    private fun offerVoiceInstall() {
+        Toast.makeText(
+            this,
+            "No Marathi voice on this phone. Install it, then try again.",
+            Toast.LENGTH_LONG
+        ).show()
+        try {
+            startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun bindReplyField(viewId: Int, key: String, defaultText: String) {

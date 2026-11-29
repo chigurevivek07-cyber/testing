@@ -8,7 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
@@ -39,7 +42,7 @@ class TvService : Service() {
             )
         } catch (e: Exception) {
             e.printStackTrace()
-            SmsReply.send(this, sender, "TV: could not start. Open the Aquire app once and try again.", subscriptionId)
+            deliver("TV: could not start. Open the Aquire app once and try again.", sender, subscriptionId)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -52,11 +55,22 @@ class TvService : Service() {
                 if (wifiOnly) "Wi-Fi problem: ${e.message ?: e.javaClass.simpleName}"
                 else "Could not play on the TV: ${TvErrors.friendly(e)}"
             }
-            SmsReply.send(this, sender, reply, subscriptionId)
+            deliver(reply, sender, subscriptionId)
             stopSelf()
         }.start()
 
         return START_NOT_STICKY
+    }
+
+    /** Texts the result to [sender]. With no sender (button tapped in the app), shows it on screen. */
+    private fun deliver(text: String, sender: String, subscriptionId: Int) {
+        if (sender.isBlank()) {
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+            }
+        } else {
+            SmsReply.send(this, sender, text, subscriptionId)
+        }
     }
 
     /** The "wifi" command. Returns the text to send back. */

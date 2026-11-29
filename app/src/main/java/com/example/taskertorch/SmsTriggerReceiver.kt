@@ -28,11 +28,12 @@ class SmsTriggerReceiver : BroadcastReceiver() {
 
         val tvActive = prefs.getBoolean(Prefs.TV_SMS_ENABLED, false)
         val callActive = prefs.getBoolean(Prefs.CALL_SMS_ENABLED, false)
+        val payActive = prefs.getBoolean(Prefs.PAY_ENABLED, false)
 
         val torchActive = isProfileEnabled && keyword.isNotBlank()
         val ringActive = isRingEnabled && ringKeyword.isNotBlank()
         val locationActive = isLocationEnabled && locationKeyword.isNotBlank()
-        if (!torchActive && !ringActive && !locationActive && !tvActive && !callActive) return
+        if (!torchActive && !ringActive && !locationActive && !tvActive && !callActive && !payActive) return
 
         // Which SIM received the SMS (dual-SIM phones). -1 means unknown.
         val subscriptionId = intent.getIntExtra(
@@ -42,6 +43,20 @@ class SmsTriggerReceiver : BroadcastReceiver() {
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         if (messages.isEmpty()) return
+
+        // ---- Payment voice alert: money received (credits only), spoken in Marathi ----
+        // Bank SMS do not come from Allowed sender, so this has its own optional sender filter.
+        if (payActive) {
+            val paySender = messages[0].originatingAddress ?: ""
+            val credit = PaymentAlert.parseCredit(messages.joinToString("") { it.messageBody ?: "" })
+            val filter = prefs.getString(Prefs.PAY_SENDERS, "") ?: ""
+            if (credit != null && PaymentAlert.senderAllowed(filter, paySender)) {
+                val template = (prefs.getString(Prefs.PAY_TEMPLATE, Prefs.DEFAULT_PAY_TEMPLATE) ?: "")
+                    .ifBlank { Prefs.DEFAULT_PAY_TEMPLATE }
+                PaymentAlert.announce(context, PaymentAlert.sentence(template, credit))
+                return // a payment SMS never triggers torch, ring or anything else
+            }
+        }
 
         // ---- Call:  "call 9876543210"  or just the number ----
         // Safety: this works ONLY when Allowed caller is filled in and the SMS comes from it.

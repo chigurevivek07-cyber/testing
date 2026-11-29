@@ -1,6 +1,7 @@
 package com.example.taskertorch
 
 import android.content.Context
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 
 object TvAction {
@@ -13,6 +14,22 @@ object TvAction {
             sender,
             subscriptionId
         )
+
+    /**
+     * Play [url] on the TV when a button inside the app is tapped. There is nobody to text,
+     * so the result is shown on screen instead (see TvService.deliver).
+     */
+    fun startFromApp(context: Context, url: String, label: String) {
+        try {
+            ContextCompat.startForegroundService(
+                context,
+                TvService.buildIntent(context, "", -1, url, wifiOnly = false, label = label)
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(context, "TV: could not start. Try again.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     /** Get the phone onto Wi-Fi and text the Wi-Fi name back to [sender]. */
     fun startWifi(context: Context, sender: String, subscriptionId: Int) =
