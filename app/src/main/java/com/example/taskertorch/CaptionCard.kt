@@ -74,6 +74,9 @@ class CaptionCard(private val activity: AppCompatActivity) {
                 speed = when (checkedId) {
                     R.id.capSpeed1 -> 1.0
                     R.id.capSpeed15 -> 1.5
+                    R.id.capSpeed3 -> 3.0
+                    R.id.capSpeed4 -> 4.0
+                    R.id.capSpeed5 -> 5.0
                     else -> 2.0
                 }
             }

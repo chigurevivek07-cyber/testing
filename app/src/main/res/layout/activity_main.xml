@@ -1059,35 +1059,62 @@
                     android:text="Playback speed in Telegram"
                     android:textColor="?attr/colorOnSurface" />
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/capToggleSpeed"
-                    android:layout_width="wrap_content"
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
+                    android:scrollbars="none">
 
-                    <Button
-                        android:id="@+id/capSpeed1"
-                        style="?attr/materialButtonOutlinedStyle"
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/capToggleSpeed"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="1x" />
+                        app:selectionRequired="true"
+                        app:singleSelection="true">
 
-                    <Button
-                        android:id="@+id/capSpeed15"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="1.5x" />
+                        <Button
+                            android:id="@+id/capSpeed1"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="1x" />
 
-                    <Button
-                        android:id="@+id/capSpeed2"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="2x" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                        <Button
+                            android:id="@+id/capSpeed15"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="1.5x" />
+
+                        <Button
+                            android:id="@+id/capSpeed2"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="2x" />
+
+                        <Button
+                            android:id="@+id/capSpeed3"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="3x" />
+
+                        <Button
+                            android:id="@+id/capSpeed4"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="4x" />
+
+                        <Button
+                            android:id="@+id/capSpeed5"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="5x" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                </HorizontalScrollView>
 
                 <LinearLayout
                     android:layout_width="match_parent"
