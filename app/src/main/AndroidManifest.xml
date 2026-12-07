@@ -78,6 +78,33 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Reads the text Telegram shows on the screen (the live captions). It is switched on by the
+             user in Settings > Accessibility, and receives events only from the Telegram apps listed in
+             res/xml/caption_service_config.xml. It does nothing unless a capture was started in the app. -->
+        <service
+            android:name=".CaptionService"
+            android:exported="true"
+            android:label="Aquire - Telegram captions"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/caption_service_config" />
+        </service>
+
+        <!-- Lets the Share buttons of the Captions card send the saved text files. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <receiver
             android:name=".SmsTriggerReceiver"
             android:enabled="true"

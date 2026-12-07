@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var allowOverlayButton: Button
     private lateinit var allowBackgroundLocationButton: Button
     private lateinit var tvCard: TvCard
+    private lateinit var captionCard: CaptionCard
     private var testSpeaker: MarathiSpeaker? = null
 
     // "Test sound" plays the chosen ringtone for 3 seconds.
@@ -86,6 +87,8 @@ class MainActivity : AppCompatActivity() {
         tvCard = TvCard(this, prefs)
         tvCard.bind()
         ChannelsCard(this).bind()
+        captionCard = CaptionCard(this)
+        captionCard.bind()
         bindTheme()
 
         showRingtoneName()
@@ -96,10 +99,12 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshStatus()
+        captionCard.onResume()
     }
 
     override fun onPause() {
         stopTest()
+        captionCard.onPause()
         super.onPause()
     }
 

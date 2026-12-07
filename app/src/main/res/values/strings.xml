@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="caption_service_description">Aquire reads the caption text that Telegram shows while a video plays, and saves it as a text file on this phone. It looks only at Telegram, and only while you press Start in the Captions card of Aquire. Nothing leaves your phone unless you share a file.</string>
+</resources>
