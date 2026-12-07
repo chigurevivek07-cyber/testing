@@ -1,28 +1,35 @@
 package com.example.taskertorch
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.LayoutInflater
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.materialswitch.MaterialSwitch
 import java.io.File
 
 /**
  * The "Captions" card: saves the live captions that Telegram shows while a video plays.
- * Start a capture here, play the video in Telegram, then Stop. You get the full transcript,
- * a raw log of every change, and a key report. Nothing is summarised or cut.
+ *
+ * Press Start, then play the video in Telegram. Saving begins by itself with the first caption and
+ * ends by itself when the video ends or you leave it. Nothing is summarised or cut.
  */
 class CaptionCard(private val activity: AppCompatActivity) {
 
+    private val prefs by lazy { activity.getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE) }
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -35,14 +42,17 @@ class CaptionCard(private val activity: AppCompatActivity) {
     private lateinit var status: TextView
     private lateinit var preview: TextView
     private lateinit var nameInput: EditText
+    private lateinit var library: LinearLayout
 
     private var speed = 2.0
+    private var librarySignature = ""
 
     fun bind() {
         serviceStatus = activity.findViewById(R.id.capServiceStatus)
         status = activity.findViewById(R.id.capStatus)
         preview = activity.findViewById(R.id.capPreview)
         nameInput = activity.findViewById(R.id.capVideoName)
+        library = activity.findViewById(R.id.capLibrary)
 
         activity.findViewById<Button>(R.id.capOpenAccessibility).setOnClickListener {
             activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -56,7 +66,7 @@ class CaptionCard(private val activity: AppCompatActivity) {
             )
         }
 
-        // Playback speed: only used to turn real time into estimated video time in the transcript.
+        // Playback speed: used to judge whether the video played normally between two captions.
         val speedGroup = activity.findViewById<MaterialButtonToggleGroup>(R.id.capToggleSpeed)
         speedGroup.check(R.id.capSpeed2)
         speedGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -69,19 +79,25 @@ class CaptionCard(private val activity: AppCompatActivity) {
             }
         }
 
+        // Options
+        val marksSwitch = activity.findViewById<MaterialSwitch>(R.id.capMarksSwitch)
+        marksSwitch.isChecked = prefs.getBoolean(Prefs.CAP_MARKS, true)
+        marksSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.CAP_MARKS, isChecked).apply()
+        }
+        val smsSwitch = activity.findViewById<MaterialSwitch>(R.id.capSmsSwitch)
+        smsSwitch.isChecked = prefs.getBoolean(Prefs.CAP_SMS, false)
+        smsSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(Prefs.CAP_SMS, isChecked).apply()
+        }
+        val numberInput = activity.findViewById<EditText>(R.id.capAlertNumber)
+        numberInput.setText(prefs.getString(Prefs.CAP_NUMBER, ""))
+        numberInput.doAfterTextChanged {
+            prefs.edit().putString(Prefs.CAP_NUMBER, it.toString().trim()).apply()
+        }
+
         activity.findViewById<Button>(R.id.capStart).setOnClickListener { startCapture() }
         activity.findViewById<Button>(R.id.capStop).setOnClickListener { stopCapture() }
-
-        activity.findViewById<Button>(R.id.capShareTranscript).setOnClickListener {
-            share(CaptionFiles.newest(activity, "_transcript.txt"))
-        }
-        activity.findViewById<Button>(R.id.capShareRaw).setOnClickListener {
-            share(CaptionFiles.newest(activity, "_raw.txt"))
-        }
-        activity.findViewById<Button>(R.id.capShareKeys).setOnClickListener {
-            share(CaptionFiles.newest(activity, "_keys.txt"))
-        }
-        activity.findViewById<Button>(R.id.capAllFiles).setOnClickListener { showAllFiles() }
 
         refresh()
     }
@@ -108,24 +124,25 @@ class CaptionCard(private val activity: AppCompatActivity) {
             toast("First switch Aquire on in Accessibility settings (Step 1 in this card).")
             return
         }
-        val name = nameInput.text.toString().trim().ifBlank { "video" }
+        // Empty name is fine: the name is then taken from Telegram.
+        val typedName = nameInput.text.toString().trim()
         try {
-            CaptionSession.start(activity, name, speed)
+            CaptionSession.start(activity, typedName, speed)
         } catch (e: Exception) {
             e.printStackTrace()
             toast("Could not start: ${e.message}")
             return
         }
-        toast("Capturing. Now open Telegram and play the video.")
+        toast("Ready. Now open the video in Telegram, turn captions on, and play it.")
         refresh()
     }
 
     private fun stopCapture() {
-        val result = CaptionSession.stop(activity)
-        if (result == null) {
+        val saved = CaptionSession.stop(activity)
+        if (saved == null) {
             toast("Nothing is running.")
         } else {
-            toast("Saved ${result.lines} lines. Use the Share buttons below.")
+            toast("Saved \"${saved.name}\": ${saved.words} words.")
         }
         refresh()
     }
@@ -140,37 +157,90 @@ class CaptionCard(private val activity: AppCompatActivity) {
         }
         status.text = statusText()
 
-        val text = CaptionSession.preview(8)
+        val text = CaptionSession.engine()?.preview(8).orEmpty()
         preview.text = when {
             text.isNotBlank() -> text
             CaptionSession.active -> "(no captions seen yet)"
             else -> "(nothing captured yet)"
         }
+
+        // Redraw the library only when a file was added or removed.
+        val signature = CaptionFiles.signature(activity)
+        if (signature != librarySignature) {
+            librarySignature = signature
+            showLibrary()
+        }
     }
 
     private fun statusText(): String {
-        if (!CaptionSession.active) return "Not capturing."
+        val engine = CaptionSession.engine()
+        if (!CaptionSession.active || engine == null) return "Not capturing."
 
-        val elapsed = CaptionSession.elapsedMs()
         val builder = StringBuilder()
-        builder.append("CAPTURING \"${CaptionSession.videoName}\"   ${CaptionSession.hms(elapsed)}\n")
-        builder.append("Telegram screens read: ${CaptionSession.readCount}\n")
-        builder.append("Text changes saved: ${CaptionSession.changeCount}\n")
-        builder.append("Caption box found: ${CaptionSession.currentCaptionKey() ?: "looking..."}")
-        if (elapsed > 20_000 && CaptionSession.readCount == 0) {
+        if (engine.captionsFound()) {
+            builder.append("CAPTURING: ${engine.name()}\n")
+        } else {
+            builder.append("WAITING for the first caption: ${engine.name()}\n")
+        }
+        if (engine.positionSec() >= 0) {
             builder.append(
-                "\n\nNo text from Telegram yet. Is Telegram open with the video playing and captions on?" +
+                "Video time: ${CaptionEngine.hms(engine.positionSec())} / ${CaptionEngine.hms(engine.durationSec())}\n"
+            )
+        } else {
+            builder.append("Video time: not seen yet. Open the video in Telegram.\n")
+        }
+        builder.append("Caption lines saved: ${engine.captionLines()}")
+
+        if (CaptionSession.lastWarning.isNotBlank()) {
+            builder.append("\n\nLast warning: ${CaptionSession.lastWarning}")
+        }
+        if (CaptionSession.elapsedMs() > 20_000 && CaptionSession.readCount == 0) {
+            builder.append(
+                "\n\nNo text from Telegram yet. Is Telegram open with the video playing?" +
                     " Last app seen: ${CaptionSession.lastPackage.ifBlank { "none" }}"
             )
         }
         return builder.toString()
     }
 
-    // ------------------------------------------------------------------ sharing
+    // ------------------------------------------------------------------ library
+
+    private fun showLibrary() {
+        library.removeAllViews()
+        val entries = CaptionFiles.entries(activity)
+        if (entries.isEmpty()) {
+            val empty = TextView(activity)
+            empty.text = "No captures yet."
+            library.addView(empty)
+            return
+        }
+        for (entry in entries) {
+            val row = LayoutInflater.from(activity).inflate(R.layout.item_capture, library, false)
+            row.findViewById<TextView>(R.id.capItemTitle).text = entry.title
+            row.findViewById<TextView>(R.id.capItemDetails).text = entry.details
+            row.findViewById<TextView>(R.id.capItemTranscript).setOnClickListener { share(entry.transcript) }
+            row.findViewById<TextView>(R.id.capItemRaw).setOnClickListener { share(entry.raw) }
+            row.findViewById<TextView>(R.id.capItemKeys).setOnClickListener { share(entry.keys) }
+            row.findViewById<TextView>(R.id.capItemDelete).setOnClickListener { confirmDelete(entry) }
+            library.addView(row)
+        }
+    }
+
+    private fun confirmDelete(entry: CaptionFiles.Entry) {
+        AlertDialog.Builder(activity)
+            .setTitle("Delete \"${entry.title}\"?")
+            .setMessage("This removes its transcript, raw log and key report from this phone.")
+            .setPositiveButton("Delete") { _, _ ->
+                CaptionFiles.delete(entry)
+                refresh()
+            }
+            .setNegativeButton("Keep", null)
+            .show()
+    }
 
     private fun share(file: File?) {
         if (file == null || !file.exists()) {
-            toast("No file yet. Capture a video first.")
+            toast("That file is not available.")
             return
         }
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
@@ -181,18 +251,6 @@ class CaptionCard(private val activity: AppCompatActivity) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         activity.startActivity(Intent.createChooser(intent, "Share ${file.name}"))
-    }
-
-    private fun showAllFiles() {
-        val files = CaptionFiles.list(activity)
-        if (files.isEmpty()) {
-            toast("No saved files yet.")
-            return
-        }
-        AlertDialog.Builder(activity)
-            .setTitle("Tap a file to share it")
-            .setItems(files.map { it.name }.toTypedArray()) { _, index -> share(files[index]) }
-            .show()
     }
 
     // ------------------------------------------------------------------ helpers

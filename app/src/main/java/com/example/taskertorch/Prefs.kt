@@ -62,6 +62,11 @@ object Prefs {
     const val TV_HOST = "tv_host"                 // the TV address (starts as DEFAULT_TV_HOST)
     const val TV_PAIRED_HOST = "tv_paired_host"    // the address we finished pairing with
 
+    // Captions (saving Telegram's live captions)
+    const val CAP_MARKS = "cap_marks"          // a small real-time mark every 5 minutes in the transcript
+    const val CAP_SMS = "cap_sms"              // text a number when the video is paused
+    const val CAP_NUMBER = "cap_number"        // that number
+
     // Look of the app: "system", "light" or "dark"
     const val THEME_MODE = "theme_mode"
 }

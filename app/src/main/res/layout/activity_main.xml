@@ -1043,7 +1043,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:hint="Video name (e.g. Video 1)">
+                    android:hint="Video name (leave empty to use the name from Telegram)">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/capVideoName"
@@ -1114,9 +1114,37 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Press Start here, then open Telegram, turn captions on, set the same speed, and play the video. Keep the screen on and the phone plugged in. Come back here and press Stop when the video ends."
+                    android:text="Press Start here, then open the video in Telegram, turn captions on, and play it. Saving begins by itself when the first caption appears, and stops by itself when the video ends or you leave it. Keep the screen on and the phone plugged in."
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="12sp" />
+
+                <!-- Options -->
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/capMarksSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Small time mark every 5 minutes (real video time)" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/capSmsSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Text me when the video is paused" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Number to text (for the pause alert)">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/capAlertNumber"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="phone" />
+                </com.google.android.material.textfield.TextInputLayout>
 
                 <TextView
                     android:id="@+id/capStatus"
@@ -1143,12 +1171,12 @@
                     android:textColor="?attr/colorOnSurface"
                     android:textIsSelectable="true" />
 
-                <!-- Saved files -->
+                <!-- Library -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="Saved files (the newest capture)"
+                    android:layout_marginTop="16dp"
+                    android:text="Library: saved captures"
                     android:textColor="?attr/colorOnSurface"
                     android:textStyle="bold" />
 
@@ -1156,37 +1184,16 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Transcript = the full text with times. Raw log = every single change, nothing removed. Key report = which text boxes were found (for checking)."
+                    android:text="Transcript = the full text. Raw log = every single change, nothing removed. Key report = which text boxes were found (for checking)."
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="12sp" />
 
-                <Button
-                    android:id="@+id/capShareTranscript"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:id="@+id/capLibrary"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Share transcript" />
-
-                <Button
-                    android:id="@+id/capShareRaw"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Share raw log" />
-
-                <Button
-                    android:id="@+id/capShareKeys"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Share key report" />
-
-                <Button
-                    android:id="@+id/capAllFiles"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="All saved files..." />
+                    android:orientation="vertical" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

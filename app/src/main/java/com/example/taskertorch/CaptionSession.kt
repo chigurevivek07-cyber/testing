@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.json.JSONObject
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
@@ -13,12 +14,13 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * One capture, from Start to Stop. The screen-reading service hands it every piece of text
- * that Telegram shows. Nothing is thrown away:
+ * One capture, from Start to the end of the video. The thinking is done by [CaptionEngine];
+ * this class connects it to the phone: it saves the files, shows warnings, and sends the SMS.
  *
- *  - the RAW LOG gets every change of every text, as it happens (saved to the file every 3 seconds);
- *  - at Stop, the caption box is picked out and its changes are joined into a full TRANSCRIPT;
- *  - a KEYS report shows which text boxes changed most, so the right one can be checked.
+ * Three files are saved for every video:
+ *  - RAW LOG: every change of every text on Telegram's screen, as it happens (nothing removed);
+ *  - TRANSCRIPT: the full caption text, with the real video times described in [CaptionEngine];
+ *  - KEY REPORT: which text boxes were found, for checking.
  *
  * Everything here runs on the main thread.
  */
@@ -27,240 +29,209 @@ object CaptionSession {
     /** A text found on Telegram's screen. [key] says which box it came from. */
     class NodeText(val key: String, val text: String)
 
-    class Result(
-        val transcript: File,
-        val raw: File,
-        val keys: File,
-        val captionKey: String?,
-        val lines: Int
-    )
+    /** What was saved when a capture finished. */
+    class Saved(val name: String, val words: Int, val reason: String)
 
     var active = false
         private set
     var serviceConnected = false
-    var videoName = ""
-        private set
     var speed = 2.0
-        private set
-
-    // Counters shown on screen
-    var eventCount = 0
         private set
     var readCount = 0
         private set
-    var changeCount = 0
-        private set
     var lastPackage = ""
         private set
+    var lastWarning = ""
+        private set
 
+    private var engine: CaptionEngine? = null
+    private var appContext: Context? = null
+    private var rawWriter: BufferedWriter? = null
+    private var rawFile: File? = null
     private var startElapsed = 0L
     private var startWall = 0L
-    private var baseName = ""
-    private var rawWriter: BufferedWriter? = null
+    private var lastPauseSms = 0L
 
-    private val lastTextByKey = HashMap<String, String>()
-    private val snapshotsByKey = HashMap<String, ArrayList<TranscriptMerger.Snapshot>>()
-
+    private val lastRawTextByKey = HashMap<String, String>()
     private val handler = Handler(Looper.getMainLooper())
-    private val flusher = object : Runnable {
+
+    // Once a second: look for a pause, missing captions, the end of the video, leaving the video,
+    // and make sure the raw log is on disk.
+    private val ticker = object : Runnable {
         override fun run() {
+            if (!active) return
+            engine?.tick(now())
             try {
                 rawWriter?.flush()
             } catch (e: Exception) {
                 e.printStackTrace()
             }
-            if (active) handler.postDelayed(this, 3000)
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private val listener = object : CaptionEngine.Listener {
+        override fun onWarning(title: String, message: String) {
+            lastWarning = "$title: $message"
+            appContext?.let { CaptionAlerts.notify(it, title, message, CaptionAlerts.ID_WARNING) }
+        }
+
+        override fun onPaused(positionSec: Long, durationSec: Long) {
+            sendPauseSms(positionSec, durationSec)
+        }
+
+        override fun onAutoStop(reason: String) {
+            // Not inside the engine's own call: stop a moment later.
+            handler.post { autoStop(reason) }
         }
     }
 
     // ------------------------------------------------------------------ start / stop
 
-    fun start(context: Context, name: String, speed: Double) {
+    /** [typedName] may be empty: the video's name is then read from Telegram. */
+    fun start(context: Context, typedName: String, speed: Double) {
         if (active) return
-        videoName = name
+        appContext = context.applicationContext
         this.speed = speed
-        eventCount = 0
         readCount = 0
-        changeCount = 0
-        lastTextByKey.clear()
-        snapshotsByKey.clear()
+        lastWarning = ""
+        lastPauseSms = 0L
+        lastRawTextByKey.clear()
         startElapsed = SystemClock.elapsedRealtime()
         startWall = System.currentTimeMillis()
-        baseName = CaptionFiles.safeName(name) + "_" +
-            SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(startWall))
+        engine = CaptionEngine(speed, typedName, listener)
 
-        val rawFile = File(CaptionFiles.dir(context), baseName + "_raw.txt")
-        val writer = BufferedWriter(OutputStreamWriter(FileOutputStream(rawFile), Charsets.UTF_8))
-        writer.write("CaptionKeeper RAW LOG for: $name\n")
+        // The video's name is not known yet, so the raw log has a temporary name until the end.
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(startWall))
+        val file = File(CaptionFiles.dir(context), "unfinished_${stamp}_raw.txt")
+        val writer = BufferedWriter(OutputStreamWriter(FileOutputStream(file), Charsets.UTF_8))
+        writer.write("CaptionKeeper RAW LOG\n")
         writer.write("Every change of every text that was on Telegram's screen. NOTHING is removed.\n")
-        writer.write("A line break inside a text is shown as  ⏎ . Each line: [phone time] +real time | box | text\n")
+        writer.write("A line break inside a text is shown as  ⏎ .\n")
+        writer.write("Each line: [phone time] +time since Start | video time | box | text\n")
         writer.write("================================================================\n")
         rawWriter = writer
+        rawFile = file
 
         active = true
-        handler.postDelayed(flusher, 3000)
+        handler.postDelayed(ticker, 1000)
     }
 
-    /** Ends the capture and writes the transcript and the key report. Null if nothing was running. */
-    fun stop(context: Context): Result? {
+    /**
+     * Ends the capture and writes the files. Null if nothing was running.
+     * [reason] is why it stopped; null means "you pressed Stop".
+     */
+    fun stop(context: Context, reason: String? = null): Saved? {
+        val e = engine ?: return null
         if (!active) return null
         active = false
-        handler.removeCallbacks(flusher)
+        handler.removeCallbacks(ticker)
         try {
             rawWriter?.flush()
             rawWriter?.close()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (ex: Exception) {
+            ex.printStackTrace()
         }
         rawWriter = null
 
+        val result = e.finish(reason)
         val dir = CaptionFiles.dir(context)
-        val rawFile = File(dir, baseName + "_raw.txt")
-        val key = pickCaptionKey()
-        val snapshots = (if (key != null) snapshotsByKey[key] else null)
-            ?: ArrayList<TranscriptMerger.Snapshot>()
-        val segments = TranscriptMerger.merge(snapshots)
+        val base = CaptionFiles.safeName(result.name) + "_" +
+            SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(startWall))
+        val prefs = context.getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
+        val markEvery = if (prefs.getBoolean(Prefs.CAP_MARKS, true)) 5 else 0
+        val capturedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(startWall))
 
-        val transcriptFile = File(dir, baseName + "_transcript.txt")
-        transcriptFile.writeText(buildTranscript(key, snapshots.size, segments), Charsets.UTF_8)
-        val keysFile = File(dir, baseName + "_keys.txt")
-        keysFile.writeText(buildKeyReport(), Charsets.UTF_8)
+        File(dir, base + "_transcript.txt")
+            .writeText(result.render(markEvery, capturedAt), Charsets.UTF_8)
+        File(dir, base + "_keys.txt").writeText(e.keyReport(), Charsets.UTF_8)
+        rawFile?.renameTo(File(dir, base + "_raw.txt"))
 
-        return Result(transcriptFile, rawFile, keysFile, key, segments.size)
+        val info = JSONObject()
+            .put("name", result.name)
+            .put("savedAt", System.currentTimeMillis())
+            .put("durationSec", result.durationSec)
+            .put("startSec", result.startSec)
+            .put("endSec", result.endSec)
+            .put("words", result.words)
+            .put("reason", result.stopReason)
+        File(dir, base + "_info.json").writeText(info.toString(), Charsets.UTF_8)
+
+        return Saved(result.name, result.words, result.stopReason)
+    }
+
+    private fun autoStop(reason: String) {
+        val context = appContext ?: return
+        val saved = stop(context, reason) ?: return
+        CaptionAlerts.notify(
+            context,
+            "Captions saved",
+            "${saved.name}: ${saved.words} words (${saved.reason}).",
+            CaptionAlerts.ID_SAVED
+        )
     }
 
     // ------------------------------------------------------------------ from the service
 
-    /** The service saw an accessibility event from Telegram. */
     fun noteEvent(packageName: String) {
-        if (!active) return
-        eventCount++
-        lastPackage = packageName
+        if (active) lastPackage = packageName
     }
 
     /** The service read the screen. [texts] is every visible text found in the Telegram windows. */
     fun onScreenTexts(texts: List<NodeText>) {
+        val e = engine ?: return
         if (!active) return
         if (texts.isNotEmpty()) readCount++
-        val elapsed = SystemClock.elapsedRealtime() - startElapsed
 
+        val nowMs = now()
+        e.onScreen(nowMs, texts.map { CaptionEngine.Node(it.key, it.text) })
+
+        // The raw log: every change of every text.
+        val video = CaptionEngine.hms(e.positionSec())
         for (item in texts) {
-            if (lastTextByKey[item.key] == item.text) continue // unchanged since last time
-            lastTextByKey[item.key] = item.text
-            snapshotsByKey.getOrPut(item.key) { ArrayList() }
-                .add(TranscriptMerger.Snapshot(elapsed, item.text))
-            changeCount++
-            writeRaw(elapsed, item)
+            if (lastRawTextByKey[item.key] == item.text) continue
+            lastRawTextByKey[item.key] = item.text
+            writeRaw(nowMs - startElapsed, video, item)
         }
     }
 
     // ------------------------------------------------------------------ for the screen
 
-    fun elapsedMs(): Long = if (active) SystemClock.elapsedRealtime() - startElapsed else 0L
+    fun engine(): CaptionEngine? = engine
 
-    /** The key of the box that looks like the caption box right now, or null if none yet. */
-    fun currentCaptionKey(): String? = pickCaptionKey()
+    fun elapsedMs(): Long = if (active) now() - startElapsed else 0L
 
-    /** The last few caption texts, for the live view. */
-    fun preview(count: Int): String {
-        val key = pickCaptionKey() ?: return ""
-        val list = snapshotsByKey[key] ?: return ""
-        return list.takeLast(count).joinToString("\n\n") { it.text }
-    }
+    // ------------------------------------------------------------------ helpers
 
-    // ------------------------------------------------------------------ picking the caption box
+    private fun now() = SystemClock.elapsedRealtime()
 
-    // Text like "12:34" or "12:34 / 1:59:00" is the video's time display, not a caption.
-    private val TIME_LIKE = Regex("^[0-9: /.\\-]+$")
-
-    /**
-     * The caption box is the text box that changes most often and holds sentence-length text.
-     * (Chat names, buttons and the video clock either never change or are short.)
-     */
-    private fun pickCaptionKey(): String? {
-        var best: String? = null
-        var bestScore = 0.0
-        for ((key, list) in snapshotsByKey) {
-            val usable = list.filter { it.text.length >= 6 && !TIME_LIKE.matches(it.text) }
-            if (usable.size < 3) continue
-            val average = usable.sumOf { it.text.length } / usable.size
-            if (average < 10) continue
-            val score = usable.size.toDouble() * minOf(average, 60)
-            if (score > bestScore) {
-                bestScore = score
-                best = key
-            }
-        }
-        return best
-    }
-
-    // ------------------------------------------------------------------ files
-
-    private fun writeRaw(elapsed: Long, item: NodeText) {
+    private fun writeRaw(elapsed: Long, video: String, item: NodeText) {
         val clock = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
         val oneLine = item.text.replace("\r\n", " ⏎ ").replace("\n", " ⏎ ")
         try {
-            rawWriter?.write("[$clock] +${hms(elapsed)} | ${item.key} | $oneLine\n")
+            rawWriter?.write("[$clock] +${hms(elapsed)} | $video | ${item.key} | $oneLine\n")
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
-    private fun buildTranscript(
-        key: String?,
-        updates: Int,
-        segments: List<TranscriptMerger.Segment>
-    ): String {
-        val builder = StringBuilder()
-        builder.append("CaptionKeeper transcript\n")
-        builder.append("Video: $videoName\n")
-        builder.append(
-            "Captured: " +
-                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(startWall)) +
-                " (phone time)\n"
-        )
-        builder.append("Playback speed: ${speedText()}\n")
-        builder.append("Times below = estimated VIDEO time (real time x speed). Pauses and skips make them approximate.\n")
-        builder.append("Caption box used: ${key ?: "none found"}  ($updates caption updates)\n")
-        builder.append("Lines: ${segments.size}\n")
-        builder.append("Nothing is summarised or shortened. The raw log has every single change.\n")
-        builder.append("================================================================\n\n")
+    /** Text the user's own number when the video is paused (if switched on in the card). */
+    private fun sendPauseSms(positionSec: Long, durationSec: Long) {
+        val context = appContext ?: return
+        val prefs = context.getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(Prefs.CAP_SMS, false)) return
 
-        if (key == null) {
-            builder.append(
-                "No caption text was found on Telegram's screen.\n" +
-                    "Open the _keys file and the _raw file: they show what Telegram's screen did contain.\n"
-            )
-            return builder.toString()
-        }
-        for (segment in segments) {
-            val videoMs = (segment.startMs * speed).toLong()
-            builder.append("[${hms(videoMs)}] ${segment.text}\n")
-        }
-        return builder.toString()
+        val number = (prefs.getString(Prefs.CAP_NUMBER, "") ?: "").filter { it.isDigit() || it == '+' }
+        if (number.count { it.isDigit() } < 8) return
+
+        val time = SystemClock.elapsedRealtime()
+        if (lastPauseSms != 0L && time - lastPauseSms < 60_000) return // at most one a minute
+        lastPauseSms = time
+
+        val name = engine?.name() ?: "video"
+        val text = "Aquire: \"$name\" is paused at ${CaptionEngine.hms(positionSec)} of ${CaptionEngine.hms(durationSec)}."
+        SmsReply.send(context, number, text, -1)
     }
-
-    private fun buildKeyReport(): String {
-        val builder = StringBuilder()
-        builder.append("CaptionKeeper key report for: $videoName\n")
-        builder.append("Which text boxes on Telegram's screen changed, and how often.\n")
-        builder.append("The caption box should be near the top: many changes and sentence-length text.\n")
-        builder.append("Telegram windows read: $readCount   Accessibility events: $eventCount   Last app: $lastPackage\n")
-        builder.append("================================================================\n\n")
-
-        val rows = snapshotsByKey.entries.sortedByDescending { it.value.size }.take(60)
-        if (rows.isEmpty()) builder.append("No text at all was read from Telegram.\n")
-        for ((key, list) in rows) {
-            val average = if (list.isEmpty()) 0 else list.sumOf { it.text.length } / list.size
-            builder.append("$key\n")
-            builder.append("   changes: ${list.size}   average length: $average\n")
-            builder.append("   first:  ${list.first().text.replace("\n", " ⏎ ").take(120)}\n")
-            builder.append("   last:   ${list.last().text.replace("\n", " ⏎ ").take(120)}\n\n")
-        }
-        return builder.toString()
-    }
-
-    private fun speedText(): String = if (speed % 1.0 == 0.0) "${speed.toInt()}x" else "${speed}x"
 
     fun hms(ms: Long): String {
         val total = ms / 1000
