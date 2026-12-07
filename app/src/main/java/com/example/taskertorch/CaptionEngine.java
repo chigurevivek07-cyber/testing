@@ -70,18 +70,21 @@ public final class CaptionEngine {
         public final long durationSec;   // length of the video (-1 if unknown)
         public final String stopReason;
         public final List<Gap> gaps;
+        public final Gap trailingGap;    // no caption between the last caption and the end of the video (or null)
         public final List<TranscriptMerger.Segment> segments;
         public final int words;
         public final int captionUpdates;
 
         Result(String name, long startSec, long endSec, long durationSec, String stopReason,
-               List<Gap> gaps, List<TranscriptMerger.Segment> segments, int words, int captionUpdates) {
+               List<Gap> gaps, Gap trailingGap, List<TranscriptMerger.Segment> segments, int words,
+               int captionUpdates) {
             this.name = name;
             this.startSec = startSec;
             this.endSec = endSec;
             this.durationSec = durationSec;
             this.stopReason = stopReason;
             this.gaps = gaps;
+            this.trailingGap = trailingGap;
             this.segments = segments;
             this.words = words;
             this.captionUpdates = captionUpdates;
@@ -92,8 +95,9 @@ public final class CaptionEngine {
         }
 
         /**
-         * The transcript text. Real video times appear only: at the start, at the end, for stretches
-         * with no caption, and (if [markEveryMin] > 0) as a small mark every few minutes.
+         * The transcript text, all in ONE file. Real video times appear: in the header, as a START line,
+         * as an END line, and as a "NO CAPTION" line at the exact place where captions were missing.
+         * If [markEveryMin] > 0 there is also a small mark every few minutes.
          */
         public String render(int markEveryMin, String capturedAt) {
             StringBuilder b = new StringBuilder();
@@ -108,9 +112,11 @@ public final class CaptionEngine {
                 b.append("No caption visible while the video played: none (no stretch of ")
                         .append(GAP_MIN_SEC).append(" seconds or more)\n");
             } else {
-                b.append("No caption visible while the video played (video time):\n");
+                b.append("No caption visible while the video played (video time; the speaker may have been silent,\n");
+                b.append("or captions were not shown). Each one is also marked inside the text below:\n");
                 for (Gap g : gaps) {
-                    b.append("   ").append(hms(g.fromSec)).append(" to ").append(hms(g.toSec)).append('\n');
+                    b.append("   ").append(hms(g.fromSec)).append(" to ").append(hms(g.toSec))
+                            .append("  (").append(span(g.toSec - g.fromSec)).append(")\n");
                 }
             }
             b.append("Nothing is summarised or shortened. The raw log has every single change.\n");
@@ -122,6 +128,8 @@ public final class CaptionEngine {
                 return b.toString();
             }
 
+            b.append("[START  video time ").append(hms(startSec)).append("]\n\n");
+
             long markStep = markEveryMin > 0 ? markEveryMin * 60L : 0;
             long lastMark = markStep > 0 && startSec >= 0 ? startSec / markStep : 0;
 
@@ -130,7 +138,14 @@ public final class CaptionEngine {
             for (TranscriptMerger.Segment s : segments) {
                 long sec = s.startMs / 1000;
 
-                // A small time mark every few minutes (real video time).
+                // Captions were missing just before this line: say so, at this exact place.
+                if (s.gapToSec >= 0) {
+                    flush(b, paragraph);
+                    appendGapLine(b, s.gapFromSec, s.gapToSec);
+                    previousSec = -1;
+                }
+
+                // A small time mark every few minutes (real video time), right above the line it belongs to.
                 if (markStep > 0 && sec >= 0 && sec / markStep > lastMark) {
                     flush(b, paragraph);
                     lastMark = sec / markStep;
@@ -152,7 +167,23 @@ public final class CaptionEngine {
                 previousSec = sec;
             }
             flush(b, paragraph);
+
+            // The video kept playing after the last caption until its end.
+            if (trailingGap != null) appendGapLine(b, trailingGap.fromSec, trailingGap.toSec);
+
+            b.append("[END  video time ").append(hms(endSec)).append("]\n");
             return b.toString();
+        }
+
+        private static void appendGapLine(StringBuilder b, long fromSec, long toSec) {
+            b.append("[NO CAPTION  from ").append(hms(fromSec)).append(" to ").append(hms(toSec))
+                    .append("  (").append(span(toSec - fromSec)).append(")]\n\n");
+        }
+
+        /** "14 s" or "1 min 5 s". */
+        static String span(long sec) {
+            if (sec < 60) return sec + " s";
+            return (sec / 60) + " min " + (sec % 60) + " s";
         }
 
         private static boolean endsSentence(StringBuilder text) {
@@ -388,27 +419,41 @@ public final class CaptionEngine {
     public Result finish(String reason) {
         String why = reason != null ? reason : (stopReason != null ? stopReason : "you pressed Stop");
         String key = pickGroup();
-        List<Event> events = key == null ? Collections.<Event>emptyList() : groups.get(key).events;
+        List<Event> all = key == null ? Collections.<Event>emptyList() : groups.get(key).events;
+
+        // Only captions with real text count (a blank caption box is not a caption).
+        List<Event> events = new ArrayList<>();
+        for (Event e : all) {
+            if (!e.text.trim().isEmpty()) events.add(e);
+        }
+
+        // The stretches with no caption, each remembered at the caption that came right after it.
+        Map<Integer, Gap> gapBefore = findGaps(events);
 
         List<TranscriptMerger.Snapshot> snapshots = new ArrayList<>();
-        for (Event e : events) {
-            snapshots.add(new TranscriptMerger.Snapshot(Math.max(0, e.posSec) * 1000L, e.text));
+        for (int i = 0; i < events.size(); i++) {
+            Event e = events.get(i);
+            Gap g = gapBefore.get(i);
+            snapshots.add(new TranscriptMerger.Snapshot(
+                    Math.max(0, e.posSec) * 1000L, e.text, g == null ? -1 : g.fromSec, g == null ? -1 : g.toSec));
         }
         List<TranscriptMerger.Segment> segments = TranscriptMerger.merge(snapshots);
 
         long start = events.isEmpty() ? -1 : events.get(0).posSec;
         long end = events.isEmpty() ? -1 : events.get(events.size() - 1).posSec;
 
-        List<Gap> gaps = findGaps(events);
+        List<Gap> gaps = new ArrayList<>(gapBefore.values());
         // The video played to its end after the last caption: that stretch had no caption either.
+        Gap trailing = null;
         if ("video ended".equals(why) && end >= 0 && durSec > 0 && durSec - end >= GAP_MIN_SEC) {
-            gaps.add(new Gap(end, durSec));
+            trailing = new Gap(end, durSec);
+            gaps.add(trailing);
         }
 
         int words = 0;
         for (TranscriptMerger.Segment s : segments) words += countWords(s.text);
 
-        return new Result(name(), start, end, durSec, why, gaps, segments, words, events.size());
+        return new Result(name(), start, end, durSec, why, gaps, trailing, segments, words, events.size());
     }
 
     /** Which boxes on Telegram's screen changed, and how often (for checking). */
@@ -546,8 +591,8 @@ public final class CaptionEngine {
     }
 
     /** Gaps: the video moved on by 10 seconds or more, normally, between two captions. */
-    private List<Gap> findGaps(List<Event> events) {
-        List<Gap> gaps = new ArrayList<>();
+    private Map<Integer, Gap> findGaps(List<Event> events) {
+        Map<Integer, Gap> gaps = new java.util.TreeMap<>(); // keyed by the caption AFTER the gap
         for (int i = 1; i < events.size(); i++) {
             Event a = events.get(i - 1);
             Event b = events.get(i);
@@ -557,7 +602,7 @@ public final class CaptionEngine {
             // A real gap is video time passing at about playing speed. A jump (skipping ahead) is
             // faster than that, and a pause is slower, so neither is reported as "no caption".
             boolean playedNormally = videoDelta <= realDelta * (speed + 1.0) + 4;
-            if (videoDelta >= GAP_MIN_SEC && playedNormally) gaps.add(new Gap(a.posSec, b.posSec));
+            if (videoDelta >= GAP_MIN_SEC && playedNormally) gaps.put(i, new Gap(a.posSec, b.posSec));
         }
         return gaps;
     }
